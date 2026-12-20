@@ -1,0 +1,3046 @@
+<!--
+  ============================================================================
+  โครงงาน: 3D Digital Twin สายการผลิตหมวกนิรภัย (Industrial Safety Helmet Line)
+  เวอร์ชัน: V2 Pro (6 Processes — W-Shape Zig-Zag Chevron Layout 44m × 24m)
+  เทคโนโลยี: HTML ไฟล์เดียว + Three.js r128 + OrbitControls + Tailwind CSS + Chart.js 4.4.1
+
+  ฟีเจอร์หลัก:
+  - กระบวนการผลิตจริง 6 สถานี: ฉีดขึ้นรูปเปลือก HDPE → ตัดแต่งขอบ & เคลือบ UV
+    → เจาะช่องเสียบ CNC & สกรีนโลโก้ → ประกอบโครงรองใน 6 จุด (Ratchet)
+    → ติดสายรัดคาง & แถบสะท้อนแสง → ทดสอบแรงกระแทก/ไฟฟ้า (Impact/HV) & บรรจุ
+  - ผังโรงงาน 3 มิติแบบ W-Shape Zig-Zag Chevron (4 แนวทแยงสมมาตร ยาวรวม 56.9m)
+    พร้อมไซโลเม็ดพลาสติก HDPE, หอทดสอบแรงกระแทก (Drop-Impact Tower) และ AGV ซ้าย–ขวา
+  - UI แบบ Left Dual-Zone Industrial Workbench (บน: จัดเครื่อง 6 สถานี / ล่าง: แท็บแผน, กราฟย่อ, Log)
+    + Right 3D Viewport พร้อม Slim 6-KPI Telemetry Ribbon ลอยด้านบน โทนสี Safety Navy & High-Vis Orange
+  - KPI มาตรฐาน ISO 22400 ครบ (Throughput, Capacity, OEE A/P/Q, LBE, Balance Delay,
+    FPY, Defect Rate, OTD, Starved/Blocked/Downtime, Health Index, Energy, Carbon, Unit Cost)
+  - กราฟวิเคราะห์แบบ Interactive 5 กราฟ (รวม Machine State Analysis %) พร้อมดาวน์โหลด PNG
+  - นโยบายซ่อมบำรุง CM vs PM, โหมดสว่าง/มืด และส่งออกข้อมูล Excel (.CSV ภาษาไทย)
+
+  วิธีรันโปรแกรม:
+  1. แบบเปิดในเครื่อง: ดับเบิลคลิกไฟล์ safety_helmet.html เปิดด้วย Chrome / Edge / Safari
+     (ต้องเชื่อมต่ออินเทอร์เน็ตเพื่อให้โหลดฟอนต์และไลบรารีผ่าน CDN)
+  2. แบบ Live Server ใน VS Code: คลิกขวาที่ไฟล์ safety_helmet.html เลือก Open with Live Server
+  3. แบบออนไลน์ (GitHub Pages): คัดลอกและเปลี่ยนชื่อไฟล์เป็น index.html (หรือคงชื่อเดิมแล้วต่อท้าย URL)
+     อัปโหลดเข้า Repository ใหม่ (Branch: main / (root)) แล้วกดปุ่ม "เริ่ม" เพื่อจำลอง
+  ============================================================================
+-->
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Digital Twin: สายการผลิตหมวกนิรภัย (Safety Helmet W-Shape Line)</title>
+    <!-- โหลด Tailwind CSS พร้อมเปิดโหมด darkMode: 'class' -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = { darkMode: 'class' };
+    </script>
+    <!-- โหลดฟอนต์ภาษาไทย Sarabun และตัวเลข Monospace JetBrains Mono / Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- โหลด Three.js r128 และ OrbitControls -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <!-- โหลด Chart.js 4.4.1 สำหรับกราฟวิเคราะห์แบบ Interactive -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+    <style>
+        /* =====================================================================
+           ระบบตัวแปรธีมสี Arctic Safety Navy & High-Vis Safety Orange
+           โหมดมืดโทน Gunmetal Steel โปร่งสบายตา คอนทราสต์ตัวอักษรชัดเจนทุกจุด
+           ===================================================================== */
+        :root {
+            --bg-app: #edf1f5;
+            --bg-surface: #ffffff;
+            --bg-surface-alt: #f4f7fb;
+            --bg-sidebar: #f8fafc;
+            --bg-header: #0f2942;
+            --text-header: #f8fafc;
+            --border-color: #cbd5e1;
+            --border-subtle: #dde5ef;
+            --text-primary: #0f172a;
+            --text-secondary: #334155;
+            --text-muted: #526277;
+            --btn-sec-bg: #e8eef5;
+            --btn-sec-hover: #d8e2ee;
+            --btn-sec-text: #1e293b;
+            --accent: #ea580c;
+            --accent-hover: #c2410c;
+            --accent-soft: rgba(234, 88, 12, 0.12);
+            --accent-text: #c2410c;
+            --accent-blue: #0284c7;
+            --track-bg: #cbd5e1;
+            --bar-bg: #e2e8f0;
+        }
+
+        body.dark {
+            color-scheme: dark;
+            --bg-app: #1e2937;
+            --bg-surface: #263342;
+            --bg-surface-alt: #2b394a;
+            --bg-sidebar: #222e3c;
+            --bg-header: #112233;
+            --text-header: #f8fafc;
+            --border-color: #506176;
+            --border-subtle: #3d4d61;
+            --text-primary: #f8fafc;
+            --text-secondary: #e2e8f0;
+            --text-muted: #b9c7d8;
+            --btn-sec-bg: #364558;
+            --btn-sec-hover: #46576d;
+            --btn-sec-text: #f8fafc;
+            --accent: #fb923c;
+            --accent-hover: #f97316;
+            --accent-soft: rgba(251, 146, 60, 0.22);
+            --accent-text: #fdba74;
+            --accent-blue: #7dd3fc;
+            --track-bg: #506176;
+            --bar-bg: #3b4b5f;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            font-family: 'Sarabun', 'Inter', sans-serif;
+            margin: 0;
+            overflow: hidden;
+            background-color: var(--bg-app);
+            color: var(--text-primary);
+            user-select: none;
+            transition: background-color 0.2s ease, color 0.2s ease;
+        }
+
+        .font-mono-num { font-family: 'JetBrains Mono', monospace; }
+
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #7b8ca1; border-radius: 999px; }
+
+        .sh-header {
+            background-color: var(--bg-header);
+            color: var(--text-header);
+            border-bottom: 3px solid #f97316;
+        }
+        .sh-surface {
+            background-color: var(--bg-surface);
+            border-color: var(--border-color);
+            color: var(--text-primary);
+        }
+        .sh-sub {
+            background-color: var(--bg-surface-alt);
+            border-color: var(--border-subtle);
+            color: var(--text-primary);
+        }
+        .sh-sidebar {
+            background-color: var(--bg-sidebar);
+            border-color: var(--border-color);
+            color: var(--text-primary);
+        }
+        .sh-text-main { color: var(--text-primary); }
+        .sh-text-sub { color: var(--text-secondary); }
+        .sh-text-muted { color: var(--text-muted); }
+        .sh-border { border-color: var(--border-color); }
+        .sh-accent-text { color: var(--accent-text); }
+        .sh-blue-text { color: var(--accent-blue); }
+        .sh-btn-sec {
+            background-color: var(--btn-sec-bg);
+            color: var(--btn-sec-text);
+            border: 1px solid var(--border-color);
+        }
+        .sh-btn-sec:hover { background-color: var(--btn-sec-hover); }
+        .sh-bar-track { background-color: var(--bar-bg); }
+        .sh-log-box {
+            background-color: #162230;
+            border-color: #3d4d61;
+            color: #e2e8f0;
+        }
+
+        .sh-card-click {
+            cursor: pointer;
+            transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+        }
+        .sh-card-click:hover {
+            transform: translateY(-1px);
+            border-color: var(--accent);
+            box-shadow: 0 6px 14px -4px rgba(234, 88, 12, 0.25);
+        }
+
+        input[type=range] {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 5px;
+            border-radius: 999px;
+            background: var(--track-bg);
+            outline: none;
+            accent-color: var(--accent);
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: var(--accent);
+            cursor: pointer;
+            border: 2px solid #ffffff;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+        }
+        input[type=range]::-moz-range-thumb {
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: var(--accent);
+            cursor: pointer;
+            border: 2px solid #ffffff;
+        }
+
+        /* ป้ายลอยในฉาก 3 มิติ */
+        .station-label {
+            position: absolute;
+            transform: translate(-50%, -100%);
+            pointer-events: none;
+            transition: opacity 0.15s;
+            z-index: 6;
+            background: rgba(15, 41, 66, 0.92);
+            color: #f8fafc;
+            border: 1px solid rgba(251, 146, 60, 0.78);
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.28);
+        }
+        .zone-label {
+            position: absolute;
+            transform: translate(-50%, -100%);
+            pointer-events: none;
+            transition: opacity 0.15s;
+            z-index: 5;
+            background: rgba(194, 65, 12, 0.92);
+            color: #fff7ed;
+            border: 1px solid rgba(254, 215, 170, 0.65);
+            box-shadow: 0 3px 8px rgba(0, 0, 0, 0.24);
+        }
+        .hud-pill {
+            background: rgba(255, 255, 255, 0.92);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 1px solid #cbd5e1;
+            color: #0f172a;
+        }
+        body.dark .hud-pill {
+            background: rgba(38, 51, 66, 0.92);
+            border-color: #506176;
+            color: #f8fafc;
+        }
+        .kpi-tile {
+            background: rgba(255, 255, 255, 0.92);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 1px solid #cbd5e1;
+            color: #0f172a;
+        }
+        body.dark .kpi-tile {
+            background: rgba(38, 51, 66, 0.92);
+            border-color: #506176;
+            color: #f8fafc;
+        }
+    </style>
+</head>
+<body class="w-screen h-screen flex flex-col overflow-hidden">
+
+    <!-- กล่องแจ้งเตือน Toast -->
+    <div id="toast-box" class="fixed top-16 left-1/2 -translate-x-1/2 z-[80] pointer-events-none opacity-0 transition-opacity duration-300">
+        <div id="toast-msg" class="bg-slate-900 text-orange-50 px-4 py-2 rounded-xl text-xs font-bold shadow-2xl border border-orange-400/80"></div>
+    </div>
+
+    <!-- ========================================================================
+         1. UNIFIED TOP COMMAND BAR (รองรับโน้ตบุ๊ก & iPad ไม่ล้นขอบขวา)
+         ======================================================================== -->
+    <header class="w-full min-h-[52px] sh-header px-3 py-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 shrink-0 z-30">
+        <div class="flex items-center gap-2 min-w-0">
+            <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-orange-500 via-orange-600 to-amber-500 border border-orange-200/70 text-white flex items-center justify-center shadow-md shrink-0">
+                <!-- ไอคอนหมวกนิรภัย (Safety Hard Hat SVG) -->
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round">
+                    <path d="M4 15a8 8 0 0116 0v1H4v-1z"/>
+                    <path d="M2 16h20v2H2z" fill="#f8fafc" stroke="none"/>
+                    <path d="M12 7v8M9 8.5l1 5M15 8.5l-1 5" stroke="#fef3c7" stroke-width="1.5"/>
+                </svg>
+            </div>
+            <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                    <h1 class="text-[13px] xl:text-sm font-bold text-slate-50 leading-none truncate">3D Digital Twin: สายการผลิตหมวกนิรภัย</h1>
+                    <span class="hidden 2xl:inline-block text-[10px] font-bold px-1.5 py-0.5 rounded bg-orange-500/25 text-orange-200 border border-orange-400/50 shrink-0">W-SHAPE 44m×24m</span>
+                </div>
+                <p class="text-[10.5px] text-sky-200/90 mt-0.5 truncate hidden sm:block">Safety Helmet V2 Pro | ฉีด HDPE → เคลือบ UV → CNC/สกรีน → โครง 6 จุด → สายรัดคาง → ทดสอบแรงกระแทก</p>
+            </div>
+        </div>
+
+        <!-- นาฬิกา & Takt Time & สถานะ -->
+        <div class="hidden xl:flex items-center gap-2.5 bg-white/10 border border-white/15 rounded-lg px-2.5 py-1 shrink-0">
+            <div>
+                <span class="text-[9.5px] text-sky-200 block leading-none">เวลาจำลอง</span>
+                <span id="sim-clock" class="text-[11px] font-bold font-mono-num text-orange-300">วันที่ 1 | กะ 1/1 | 00:00</span>
+            </div>
+            <div class="h-5 w-[1px] bg-white/25"></div>
+            <div>
+                <span class="text-[9.5px] text-sky-200 block leading-none">Takt Time</span>
+                <span id="header-takt" class="text-[11px] font-bold font-mono-num text-white">25.0 วิ/ใบ</span>
+            </div>
+            <div class="h-5 w-[1px] bg-white/25"></div>
+            <span id="sim-status-badge" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-400/25 text-orange-100">พร้อมเดินเครื่อง</span>
+        </div>
+
+        <!-- ปุ่มควบคุมหลัก -->
+        <div class="flex flex-wrap items-center gap-1 shrink-0">
+            <button onclick="startSim()" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11.5px] font-bold shadow-sm transition cursor-pointer whitespace-nowrap">▶ เริ่ม</button>
+            <button onclick="pauseSim()" class="px-2 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-[11.5px] font-bold shadow-sm transition cursor-pointer whitespace-nowrap">⏸ หยุด</button>
+            <button onclick="resetSim()" class="px-2 py-1 rounded-lg bg-slate-600 hover:bg-slate-500 text-white text-[11.5px] font-bold shadow-sm transition cursor-pointer whitespace-nowrap">↺ รีเซ็ต</button>
+
+            <div class="flex items-center bg-white/10 border border-white/15 rounded-lg p-0.5">
+                <button onclick="setSpeed(1)" id="spd-1" class="spd-btn px-1.5 py-0.5 rounded text-[10.5px] font-bold bg-orange-500 text-white cursor-pointer">1x</button>
+                <button onclick="setSpeed(2)" id="spd-2" class="spd-btn px-1.5 py-0.5 rounded text-[10.5px] font-semibold text-sky-100 hover:bg-white/15 cursor-pointer">2x</button>
+                <button onclick="setSpeed(5)" id="spd-5" class="spd-btn px-1.5 py-0.5 rounded text-[10.5px] font-semibold text-sky-100 hover:bg-white/15 cursor-pointer">5x</button>
+                <button onclick="setSpeed(10)" id="spd-10" class="spd-btn px-1.5 py-0.5 rounded text-[10.5px] font-semibold text-sky-100 hover:bg-white/15 cursor-pointer">10x</button>
+            </div>
+
+            <button onclick="openChartModal('all')" class="px-2 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[11.5px] font-bold shadow-sm transition cursor-pointer whitespace-nowrap">📈 กราฟ (5)</button>
+            <button onclick="exportCSV()" title="ส่งออก Excel (.CSV)" class="px-2 py-1 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-[11.5px] font-bold shadow-sm transition cursor-pointer whitespace-nowrap">📥 CSV</button>
+            <button onclick="openSummaryModal()" class="px-2 py-1 rounded-lg bg-orange-600 hover:bg-orange-500 border border-orange-300/50 text-white text-[11.5px] font-bold shadow-sm transition cursor-pointer whitespace-nowrap">📋 สรุป</button>
+            <button id="btn-theme" onclick="toggleTheme()" class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 border border-white/25 text-orange-200 text-[11.5px] font-bold transition cursor-pointer whitespace-nowrap">🌙 มืด</button>
+        </div>
+    </header>
+
+    <!-- ========================================================================
+         2. MAIN WORKSPACE: Left Dual-Zone Workbench + Right 3D Viewport
+         ======================================================================== -->
+    <div class="flex-1 min-h-0 w-full flex flex-col lg:flex-row overflow-hidden">
+
+        <!-- 2A. LEFT DUAL-ZONE INDUSTRIAL WORKBENCH (ปรับเครื่อง 6 สถานีคงที่ด้านบน + แท็บย่อยด้านล่าง) -->
+        <aside id="left-workbench" class="w-full lg:w-[322px] xl:w-[344px] max-h-[44vh] lg:max-h-none sh-sidebar border-b lg:border-b-0 lg:border-r flex flex-col shrink-0 z-20 order-2 lg:order-1">
+            <!-- โซนบน: จัดสรรเครื่องจักร 6 สถานี พร้อม Util% & HI% มองเห็นตลอด -->
+            <div class="p-2 border-b sh-border shrink-0">
+                <div class="flex items-center justify-between mb-1.5 text-[11px]">
+                    <span class="font-bold sh-text-main">⚙️ จัดเครื่องจักร 6 สถานี (1–3)</span>
+                    <span id="wb-takt-pill" class="px-1.5 py-0.5 rounded bg-orange-500/15 sh-accent-text font-bold font-mono-num text-[10px]">Takt 25.0s</span>
+                </div>
+                <div id="station-controls-list" class="grid grid-cols-2 lg:grid-cols-1 gap-1 max-h-[210px] lg:max-h-[278px] overflow-y-auto pr-0.5">
+                    <!-- สร้างอัตโนมัติด้วย JS -->
+                </div>
+            </div>
+
+            <!-- แถบเลือกแท็บโซนล่าง 3 โหมด -->
+            <div class="grid grid-cols-3 gap-1 p-1.5 border-b sh-border sh-surface shrink-0 text-[10.5px]">
+                <button onclick="switchWbTab('plan')" id="wbtab-plan" class="py-1 px-1 rounded-lg bg-orange-600 text-white font-bold cursor-pointer whitespace-nowrap">🎛️ แผน & ซ่อม</button>
+                <button onclick="switchWbTab('chart')" id="wbtab-chart" class="py-1 px-1 rounded-lg sh-btn-sec font-semibold cursor-pointer whitespace-nowrap">📈 กราฟย่อ</button>
+                <button onclick="switchWbTab('log')" id="wbtab-log" class="py-1 px-1 rounded-lg sh-btn-sec font-semibold cursor-pointer whitespace-nowrap">📟 Log สด</button>
+            </div>
+
+            <!-- โซนล่าง: เนื้อหาแท็บ -->
+            <div class="flex-1 min-h-0 overflow-y-auto p-2.5 text-[11px]">
+                <!-- แท็บแผน & ซ่อมบำรุง -->
+                <div id="wbpanel-plan" class="space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="font-bold sh-text-main">จำนวนกะทำงาน</span>
+                        <div class="flex items-center gap-1">
+                            <button onclick="setShifts(1)" id="shift-btn-1" class="shift-btn px-2 py-0.5 rounded bg-orange-600 text-white font-bold text-[10.5px] cursor-pointer">1 กะ</button>
+                            <button onclick="setShifts(2)" id="shift-btn-2" class="shift-btn px-2 py-0.5 rounded sh-btn-sec font-semibold text-[10.5px] cursor-pointer">2 กะ</button>
+                            <button onclick="setShifts(3)" id="shift-btn-3" class="shift-btn px-2 py-0.5 rounded sh-btn-sec font-semibold text-[10.5px] cursor-pointer">3 กะ</button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between mb-0.5">
+                            <label for="input-demand" class="sh-text-sub font-semibold">เป้าหมายลูกค้า (Demand)</label>
+                            <span id="val-demand" class="font-bold font-mono-num sh-accent-text">1,150 ใบ/วัน</span>
+                        </div>
+                        <input type="range" id="input-demand" min="500" max="2600" step="25" value="1150" class="w-full" oninput="updateParam('demand', this.value)">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between mb-0.5">
+                            <label for="input-lot" class="sh-text-sub font-semibold">ขนาด Lot <span class="sh-text-muted font-normal">(03:3น. 04:2น. 05:2น.)</span></label>
+                            <span id="val-lot" class="font-bold font-mono-num sh-accent-text">60 ใบ</span>
+                        </div>
+                        <input type="range" id="input-lot" min="15" max="180" step="15" value="60" class="w-full" oninput="updateParam('lotSize', this.value)">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between mb-0.5">
+                            <label for="input-buffer" class="sh-text-sub font-semibold">ความจุ Buffer ระหว่างสถานี</label>
+                            <span id="val-buffer" class="font-bold font-mono-num sh-accent-text">12 ใบ</span>
+                        </div>
+                        <input type="range" id="input-buffer" min="4" max="24" step="2" value="12" class="w-full" oninput="updateParam('bufferCap', this.value)">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between mb-0.5">
+                            <label for="input-failure" class="sh-text-sub font-semibold">อัตราการเสื่อมสภาพ & เสีย</label>
+                            <span id="val-failure" class="font-bold font-mono-num text-rose-600 dark:text-rose-300">1.0x (ปกติ)</span>
+                        </div>
+                        <input type="range" id="input-failure" min="0.0" max="3.0" step="0.5" value="1.0" class="w-full" oninput="updateParam('failureMult', this.value)">
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-1.5 pt-1">
+                        <button onclick="triggerRandomBreakdown()" class="py-1.5 px-2 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/45 text-rose-700 dark:text-rose-200 font-bold text-[10.5px] cursor-pointer">⚡ สุ่มเครื่องเสีย</button>
+                        <button onclick="triggerMaterialShortage()" class="py-1.5 px-2 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/45 text-amber-800 dark:text-amber-200 font-bold text-[10.5px] cursor-pointer">📦 เม็ด HDPE ขาด</button>
+                        <button onclick="performPreventiveMaintenance()" class="py-1.5 px-2 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/45 text-sky-700 dark:text-sky-200 font-bold text-[10.5px] cursor-pointer">🛠️ ทำ PM (100%)</button>
+                        <button onclick="repairAllMachines()" class="py-1.5 px-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/45 text-emerald-700 dark:text-emerald-200 font-bold text-[10.5px] cursor-pointer">🔧 ซ่อมทั้งหมด (CM)</button>
+                    </div>
+
+                    <div class="p-2 rounded-lg sh-sub border text-[10px] leading-relaxed sh-text-sub">
+                        <strong class="sh-accent-text">💡 แนวทางบาลานซ์ปลายน้ำ:</strong> เพิ่ม <strong>ST-05</strong> เป็น 2 เครื่อง คอขวดจะย้ายไป <strong>ST-06</strong> จากนั้นเพิ่ม <strong>ST-06</strong> เป็น 2 เครื่อง → ชุด <strong>[2,2,2,1,2,2]</strong> (LBE 88.9%)
+                    </div>
+                </div>
+
+                <!-- แท็บกราฟย่อ & ตัวชี้วัดเสริม -->
+                <div id="wbpanel-chart" class="hidden space-y-2">
+                    <div onclick="openChartModal('output')" class="sh-card-click sh-surface border rounded-xl p-2">
+                        <div class="flex justify-between items-center text-[10.5px] mb-1">
+                            <span class="font-bold sh-text-main">ผลผลิตสะสม vs เป้าหมาย</span>
+                            <span class="sh-accent-text font-bold">ขยายกราฟ ↗</span>
+                        </div>
+                        <canvas id="mini-output-chart" class="w-full h-[108px] block"></canvas>
+                    </div>
+                    <div class="grid grid-cols-2 gap-1.5 text-[10px]">
+                        <div class="sh-sub border rounded-lg p-1.5">
+                            <span class="sh-text-muted block">กำลังผลิตสูงสุด</span>
+                            <span id="wb-cap" class="font-bold font-mono-num sh-blue-text">800 ใบ/วัน</span>
+                        </div>
+                        <div class="sh-sub border rounded-lg p-1.5">
+                            <span class="sh-text-muted block">LBE / Balance Delay</span>
+                            <span id="wb-lbe" class="font-bold font-mono-num sh-text-main">67.6% / 32.4%</span>
+                        </div>
+                        <div class="sh-sub border rounded-lg p-1.5">
+                            <span class="sh-text-muted block">พลังงาน / คาร์บอน</span>
+                            <span id="wb-env" class="font-bold font-mono-num text-emerald-700 dark:text-emerald-300">0.0 kWh | 0.0 kg</span>
+                        </div>
+                        <div class="sh-sub border rounded-lg p-1.5">
+                            <span class="sh-text-muted block">เสีย (CM) / PM</span>
+                            <span id="wb-maint" class="font-bold font-mono-num sh-text-main">0 / 0 ครั้ง</span>
+                        </div>
+                    </div>
+                    <button onclick="openChartModal('states')" class="w-full py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[10.5px] font-bold cursor-pointer">📊 เปิดกราฟสถานะเครื่องจักร 5 ประเภท (%)</button>
+                </div>
+
+                <!-- แท็บ MES Event Log -->
+                <div id="wbpanel-log" class="hidden h-full">
+                    <div class="h-full flex flex-col">
+                        <div class="flex-1 min-h-[140px] sh-log-box border rounded-xl p-2 flex flex-col">
+                            <div class="flex items-center justify-between mb-1 shrink-0">
+                                <span class="text-[10.5px] font-bold uppercase tracking-wider text-orange-300">📟 MES Event Log</span>
+                                <span class="text-[9.5px] text-emerald-400 font-mono-num">● LIVE</span>
+                            </div>
+                            <div id="event-log" class="flex-1 overflow-y-auto space-y-0.5 text-[10px] font-mono-num leading-snug">
+                                <div class="text-emerald-400">[00:00] เริ่มต้นระบบ Digital Twin สายการผลิตหมวกนิรภัย (W-Shape)</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- 2B. RIGHT 3D VIEWPORT (ฉาก 3 มิติ + Top Slim KPI Ribbon + Bottom Camera Bar) -->
+        <main class="flex-1 min-h-[300px] min-w-0 relative overflow-hidden order-1 lg:order-2">
+            <div id="canvas-container" class="w-full h-full relative overflow-hidden"></div>
+            <div id="labels-container" class="absolute inset-0 pointer-events-none overflow-hidden z-[5]"></div>
+
+            <!-- Top Floating Overlay: Slim 6-KPI Telemetry Ribbon -->
+            <div class="absolute top-2 left-2 right-2 z-10 flex flex-col gap-1.5 pointer-events-none">
+                <div class="flex items-start justify-between gap-2">
+                    <div id="kpi-ribbon" class="flex-1 grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-1.5 pointer-events-auto">
+                        <!-- Card 1: Bottleneck & LBE -->
+                        <div id="kpi-card-bn" onclick="openChartModal('balance')" title="คลิกดูกราฟสมดุลสายการผลิต" class="sh-card-click rounded-xl border px-2 py-1 shadow-sm bg-rose-50/95 dark:bg-rose-900/50 border-rose-300 dark:border-rose-400/70">
+                            <span id="bn-badge-title" class="text-[9px] font-bold text-rose-700 dark:text-rose-200 block leading-none">🔥 คอขวดปัจจุบัน</span>
+                            <div id="kpi-bottleneck" class="text-[11px] font-bold sh-text-main truncate leading-tight mt-0.5">ST-05: สายรัดคาง</div>
+                            <span id="kpi-bottleneck-sub" class="text-[9px] sh-text-muted font-mono-num block truncate">Eff 36.0s | LBE 67.6%</span>
+                        </div>
+
+                        <!-- Card 2: Good / Target -->
+                        <div onclick="openChartModal('output')" class="sh-card-click kpi-tile rounded-xl px-2 py-1 shadow-sm">
+                            <span class="text-[9px] sh-text-muted font-semibold block leading-none">ผลผลิตดี / เป้า</span>
+                            <div class="flex items-baseline gap-1 mt-0.5">
+                                <span id="kpi-output" class="text-[13.5px] font-bold font-mono-num sh-accent-text leading-tight">0</span>
+                                <span id="kpi-target-display" class="text-[9px] sh-text-muted">/ 1,150</span>
+                            </div>
+                            <span id="kpi-scrap" class="text-[9px] font-semibold text-rose-600 dark:text-rose-300 block truncate">เสีย: 0 (0.0%)</span>
+                        </div>
+
+                        <!-- Card 3: Throughput -->
+                        <div onclick="openChartModal('output')" class="sh-card-click kpi-tile rounded-xl px-2 py-1 shadow-sm">
+                            <span class="text-[9px] sh-text-muted font-semibold block leading-none">Throughput</span>
+                            <div class="flex items-baseline gap-1 mt-0.5">
+                                <span id="kpi-throughput" class="text-[13.5px] font-bold font-mono-num text-emerald-700 dark:text-emerald-300 leading-tight">0.0</span>
+                                <span class="text-[9px] sh-text-muted">ใบ/ชม.</span>
+                            </div>
+                            <span id="kpi-req-rate" class="text-[9px] sh-text-muted font-mono-num block truncate">เป้า 144 | Cap 800</span>
+                        </div>
+
+                        <!-- Card 4: OEE -->
+                        <div onclick="openChartModal('wip')" class="sh-card-click kpi-tile rounded-xl px-2 py-1 shadow-sm">
+                            <div class="flex justify-between items-center">
+                                <span class="text-[9px] sh-text-muted font-semibold">OEE รวม</span>
+                                <span id="kpi-otd-mini" class="text-[8.5px] sh-text-muted font-mono-num">OTD 0%</span>
+                            </div>
+                            <div id="kpi-oee" class="text-[13.5px] font-bold font-mono-num sh-blue-text leading-tight mt-0.5">0.0%</div>
+                            <span id="kpi-oee-sub" class="text-[9px] sh-text-muted font-mono-num block truncate">A:100 P:0 Q:100</span>
+                        </div>
+
+                        <!-- Card 5: WIP & FPY -->
+                        <div onclick="openChartModal('states')" class="sh-card-click kpi-tile rounded-xl px-2 py-1 shadow-sm">
+                            <span class="text-[9px] sh-text-muted font-semibold block leading-none">WIP ในสาย</span>
+                            <div class="flex items-baseline justify-between mt-0.5">
+                                <span class="text-[13px] font-bold font-mono-num text-sky-700 dark:text-sky-300 leading-tight"><span id="kpi-wip">4</span> ใบ</span>
+                            </div>
+                            <span id="kpi-fpy-mini" class="text-[9px] font-semibold text-emerald-700 dark:text-emerald-300 block truncate">FPY: 100.0%</span>
+                        </div>
+
+                        <!-- Card 6: Cost & Energy -->
+                        <div onclick="openSummaryModal()" class="sh-card-click kpi-tile rounded-xl px-2 py-1 shadow-sm">
+                            <div class="flex justify-between items-center">
+                                <span class="text-[9px] sh-text-muted font-semibold">ต้นทุน/ใบ</span>
+                                <span id="kpi-energy" class="text-[8.5px] font-bold font-mono-num text-teal-700 dark:text-teal-300">0.0 kWh</span>
+                            </div>
+                            <div class="text-[13px] font-bold font-mono-num sh-text-main leading-tight mt-0.5"><span id="kpi-unit-cost">0.0</span> บ.</div>
+                            <span id="kpi-carbon" class="text-[9px] text-emerald-700 dark:text-emerald-300 font-mono-num block truncate">0.0 kgCO₂e</span>
+                        </div>
+                    </div>
+
+                    <button id="btn-toggle-kpi" onclick="toggleKpiRibbon()" class="hud-pill rounded-xl px-2 py-1 text-[10px] font-bold shadow-md hover:border-orange-500 transition cursor-pointer shrink-0 pointer-events-auto">
+                        📊 ซ่อน
+                    </button>
+                </div>
+            </div>
+
+            <!-- Bottom Overlay: Camera Bar + Andon + Workbench Toggle -->
+            <div class="absolute bottom-2 left-2 right-2 z-10 flex flex-wrap items-center justify-between gap-1.5 pointer-events-none">
+                <button id="btn-toggle-wb" onclick="toggleWorkbench()" class="hud-pill rounded-xl px-2.5 py-1 text-[10.5px] font-bold shadow-md hover:border-orange-500 transition cursor-pointer pointer-events-auto">
+                    ◀ ซ่อนแผงซ้าย
+                </button>
+
+                <div class="hud-pill rounded-xl px-2 py-1 flex flex-wrap items-center justify-center gap-1 text-[10px] shadow-md pointer-events-auto">
+                    <span class="font-bold opacity-70 hidden md:inline">มุมกล้อง:</span>
+                    <button onclick="setCameraView('overview')" id="cam-overview" class="cam-btn px-2 py-0.5 rounded-lg bg-orange-600 text-white font-bold cursor-pointer">ภาพรวม W-Shape</button>
+                    <button onclick="setCameraView('top')" id="cam-top" class="cam-btn px-2 py-0.5 rounded-lg sh-btn-sec font-semibold cursor-pointer">ด้านบน</button>
+                    <button onclick="setCameraView('wingL')" id="cam-wingL" class="cam-btn px-2 py-0.5 rounded-lg sh-btn-sec font-semibold cursor-pointer">ฉีด/UV (ST-01–02)</button>
+                    <button onclick="setCameraView('center')" id="cam-center" class="cam-btn px-2 py-0.5 rounded-lg sh-btn-sec font-semibold cursor-pointer">CNC/โครงใน (03–04)</button>
+                    <button onclick="setCameraView('wingR')" id="cam-wingR" class="cam-btn px-2 py-0.5 rounded-lg sh-btn-sec font-semibold cursor-pointer">สายรัด/QC (05–06)</button>
+                    <button onclick="setCameraView('tower')" id="cam-tower" class="cam-btn px-2 py-0.5 rounded-lg sh-btn-sec font-semibold cursor-pointer">หอทดสอบแรงกระแทก</button>
+                </div>
+
+                <div class="hud-pill rounded-xl px-2 py-1 flex items-center gap-2 text-[10px] font-semibold shadow-sm pointer-events-auto">
+                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span>ทำงาน</span>
+                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-400 inline-block"></span>รอ/Setup</span>
+                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500 inline-block"></span>เสีย</span>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- ========================================================================
+         3. MODAL ศูนย์กราฟวิเคราะห์เชิงลึก (Interactive Chart.js 5 กราฟ + PNG)
+         ======================================================================== -->
+    <div id="chart-modal" class="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-sm hidden items-center justify-center p-3">
+        <div class="sh-surface rounded-2xl max-w-6xl w-full max-h-[92vh] flex flex-col shadow-2xl border overflow-hidden">
+            <div class="px-5 py-3 sh-sub border-b flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <div>
+                    <h3 class="text-base md:text-lg font-bold sh-text-main flex items-center gap-2">
+                        <span>📈 ศูนย์กราฟวิเคราะห์สายการผลิตหมวกนิรภัย (IE Analytics)</span>
+                        <span id="chart-live-dot" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-800 dark:text-amber-300">⏸ พร้อมเดินเครื่อง</span>
+                    </h3>
+                    <p class="text-xs sh-text-muted">ชี้เมาส์เพื่อดูค่าทุกจุด และกดปุ่ม 💾 PNG เพื่อดาวน์โหลดภาพประกอบรายงาน</p>
+                </div>
+                <button onclick="closeChartModal()" class="w-8 h-8 rounded-full sh-btn-sec font-bold cursor-pointer">✕</button>
+            </div>
+
+            <div class="px-5 py-2 border-b sh-border flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                    <button onclick="switchChartTab('all')" id="ctab-all" class="ctab-btn px-2.5 py-1 rounded-lg font-bold bg-orange-600 text-white cursor-pointer">ภาพรวม 5 กราฟ</button>
+                    <button onclick="switchChartTab('output')" id="ctab-output" class="ctab-btn px-2.5 py-1 rounded-lg font-semibold sh-btn-sec cursor-pointer">1. ผลผลิต vs เป้าหมาย</button>
+                    <button onclick="switchChartTab('balance')" id="ctab-balance" class="ctab-btn px-2.5 py-1 rounded-lg font-semibold sh-btn-sec cursor-pointer">2. สมดุลสายการผลิต</button>
+                    <button onclick="switchChartTab('states')" id="ctab-states" class="ctab-btn px-2.5 py-1 rounded-lg font-semibold sh-btn-sec cursor-pointer">3. สถานะเครื่อง (%)</button>
+                    <button onclick="switchChartTab('util')" id="ctab-util" class="ctab-btn px-2.5 py-1 rounded-lg font-semibold sh-btn-sec cursor-pointer">4. Utilization %</button>
+                    <button onclick="switchChartTab('wip')" id="ctab-wip" class="ctab-btn px-2.5 py-1 rounded-lg font-semibold sh-btn-sec cursor-pointer">5. WIP & OEE</button>
+                </div>
+                <div class="flex items-center gap-2 text-[11px] font-bold sh-sub px-3 py-1 rounded-lg border font-mono-num">
+                    <span>เวลา: <strong id="cm-time" class="sh-accent-text">00:00</strong></span>
+                    <span class="opacity-30">|</span>
+                    <span>OEE: <strong id="cm-oee" class="sh-blue-text">0.0%</strong></span>
+                    <span class="opacity-30">|</span>
+                    <span>LBE: <strong id="cm-lbe" class="text-emerald-700 dark:text-emerald-300">67.6%</strong></span>
+                </div>
+            </div>
+
+            <div class="p-4 overflow-y-auto flex-1">
+                <div id="charts-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    <div id="card-chart-output" class="sh-sub rounded-xl border p-3 flex flex-col">
+                        <div class="flex items-center justify-between mb-1.5">
+                            <div>
+                                <h4 class="text-xs font-bold sh-text-main">1. ผลผลิตดีสะสม vs เป้าหมาย & ของเสีย (Scrap)</h4>
+                                <p class="text-[10px] sh-text-muted">เปรียบเทียบยอดหมวกนิรภัยดีกับเส้นเป้าหมายลูกค้าตามเวลา</p>
+                            </div>
+                            <button onclick="downloadChartPNG('output', 'output_vs_target')" class="px-2 py-1 rounded sh-btn-sec text-[10px] font-bold cursor-pointer">💾 PNG</button>
+                        </div>
+                        <div class="chart-wrap relative w-full h-52"><canvas id="modal-chart-output"></canvas></div>
+                    </div>
+
+                    <div id="card-chart-balance" class="sh-sub rounded-xl border p-3 flex flex-col">
+                        <div class="flex items-center justify-between mb-1.5">
+                            <div>
+                                <h4 class="text-xs font-bold sh-text-main">2. สมดุลสายการผลิต 6 สถานี (Eff. CT vs Takt Time)</h4>
+                                <p class="text-[10px] sh-text-muted">แท่งที่สูงเกินเส้นประสีแดง (Takt Time) คือจุดคอขวด</p>
+                            </div>
+                            <button onclick="downloadChartPNG('balance', 'line_balancing')" class="px-2 py-1 rounded sh-btn-sec text-[10px] font-bold cursor-pointer">💾 PNG</button>
+                        </div>
+                        <div class="chart-wrap relative w-full h-52"><canvas id="modal-chart-balance"></canvas></div>
+                    </div>
+
+                    <div id="card-chart-states" class="sh-sub rounded-xl border p-3 flex flex-col lg:col-span-2">
+                        <div class="flex items-center justify-between mb-1.5">
+                            <div>
+                                <h4 class="text-xs font-bold sh-text-main">3. สัดส่วนสถานะการทำงานของเครื่องจักรทั้ง 6 สถานี (Machine State Analysis %)</h4>
+                                <p class="text-[10px] sh-text-muted">แยกสัดส่วนเวลา Processing / Starved (รองาน) / Blocked (ติดส่งออก) / Setup / Breakdown (%)</p>
+                            </div>
+                            <button onclick="downloadChartPNG('states', 'machine_state_analysis')" class="px-2 py-1 rounded sh-btn-sec text-[10px] font-bold cursor-pointer">💾 PNG</button>
+                        </div>
+                        <div class="chart-wrap relative w-full h-56"><canvas id="modal-chart-states"></canvas></div>
+                    </div>
+
+                    <div id="card-chart-util" class="sh-sub rounded-xl border p-3 flex flex-col">
+                        <div class="flex items-center justify-between mb-1.5">
+                            <div>
+                                <h4 class="text-xs font-bold sh-text-main">4. อัตราการใช้งานเครื่องจักรรายสถานี (Utilization %)</h4>
+                                <p class="text-[10px] sh-text-muted">สัดส่วนเวลาเดินเครื่องผลิตจริง (สีแดง = คอขวดปัจจุบัน)</p>
+                            </div>
+                            <button onclick="downloadChartPNG('util', 'station_utilization')" class="px-2 py-1 rounded sh-btn-sec text-[10px] font-bold cursor-pointer">💾 PNG</button>
+                        </div>
+                        <div class="chart-wrap relative w-full h-52"><canvas id="modal-chart-util"></canvas></div>
+                    </div>
+
+                    <div id="card-chart-wip" class="sh-sub rounded-xl border p-3 flex flex-col">
+                        <div class="flex items-center justify-between mb-1.5">
+                            <div>
+                                <h4 class="text-xs font-bold sh-text-main">5. แนวโน้มงานระหว่างทำ (WIP) & ค่าประสิทธิผลรวม (OEE %)</h4>
+                                <p class="text-[10px] sh-text-muted">แกนซ้าย = จำนวนหมวกในสาย (ใบ) | แกนขวา = OEE (%)</p>
+                            </div>
+                            <button onclick="downloadChartPNG('wip', 'wip_and_oee')" class="px-2 py-1 rounded sh-btn-sec text-[10px] font-bold cursor-pointer">💾 PNG</button>
+                        </div>
+                        <div class="chart-wrap relative w-full h-52"><canvas id="modal-chart-wip"></canvas></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="px-5 py-2.5 border-t sh-border flex flex-wrap items-center justify-between gap-2 shrink-0 text-xs">
+                <span class="sh-text-muted text-[11px]">💡 คลิกป้ายชื่อชุดข้อมูลด้านบนของกราฟเพื่อซ่อน/แสดงเส้น หรือส่งออก .CSV เพื่อวิเคราะห์ต่อใน Excel</span>
+                <div class="flex items-center gap-2">
+                    <button onclick="exportCSV()" class="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white font-bold cursor-pointer">📥 ส่งออก CSV</button>
+                    <button onclick="closeChartModal(); openSummaryModal();" class="px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 text-white font-bold cursor-pointer">📋 ไปหน้าสรุปผล</button>
+                    <button onclick="closeChartModal()" class="px-4 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-bold cursor-pointer">ปิด</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================================
+         4. MODAL สรุปผลการจำลอง & โจทย์วิเคราะห์ IE (ISO 22400 + Cost/Carbon)
+         ======================================================================== -->
+    <div id="summary-modal" class="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-sm hidden items-center justify-center p-3">
+        <div class="sh-surface rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border p-5 space-y-4">
+            <div class="flex items-center justify-between border-b sh-border pb-3">
+                <div>
+                    <h3 class="text-base md:text-lg font-bold sh-text-main">📋 รายงานสรุปผลการผลิต & ต้นทุนเชิงวิศวกรรมอุตสาหการ</h3>
+                    <p class="text-xs sh-text-muted">สายการผลิตหมวกนิรภัย (Safety Helmet — W-Shape Zig-Zag Chevron 44m×24m)</p>
+                </div>
+                <button onclick="closeSummaryModal()" class="w-8 h-8 rounded-full sh-btn-sec font-bold cursor-pointer">✕</button>
+            </div>
+
+            <div id="summary-result-banner" class="p-3.5 rounded-xl border"></div>
+
+            <!-- การ์ดตัวเลขสรุป 8 ช่อง -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+                <div class="p-2.5 rounded-xl sh-sub border">
+                    <span class="text-[10.5px] sh-text-muted block">ผลผลิตดีรวม</span>
+                    <span id="sum-good" class="text-base font-bold font-mono-num sh-accent-text">0 ใบ</span>
+                </div>
+                <div class="p-2.5 rounded-xl sh-sub border">
+                    <span class="text-[10.5px] sh-text-muted block">OEE เฉลี่ยสายการผลิต</span>
+                    <span id="sum-oee" class="text-base font-bold font-mono-num sh-blue-text">0.0%</span>
+                </div>
+                <div class="p-2.5 rounded-xl sh-sub border">
+                    <span class="text-[10.5px] sh-text-muted block">ของเสียคัดแยก (Scrap)</span>
+                    <span id="sum-scrap" class="text-base font-bold font-mono-num text-rose-600 dark:text-rose-300">0 ใบ</span>
+                </div>
+                <div class="p-2.5 rounded-xl sh-sub border">
+                    <span class="text-[10.5px] sh-text-muted block">สถานีคอขวดหลัก</span>
+                    <span id="sum-bn" class="text-xs font-bold sh-text-main mt-1 block">-</span>
+                </div>
+                <div class="p-2 rounded-xl sh-sub border text-[11px]">
+                    <span class="sh-text-muted block">กำลังผลิตสูงสุด (Capacity)</span>
+                    <span id="sum-cap" class="font-bold font-mono-num sh-blue-text">800 ใบ/วัน</span>
+                </div>
+                <div class="p-2 rounded-xl sh-sub border text-[11px]">
+                    <span class="sh-text-muted block">Balance Delay / ส่งมอบ (OTD)</span>
+                    <span id="sum-bdelay" class="font-bold font-mono-num sh-text-main">BD: 32.4% | OTD: 0.0%</span>
+                </div>
+                <div class="p-2 rounded-xl sh-sub border text-[11px]">
+                    <span class="sh-text-muted block">FPY / อัตราของเสีย</span>
+                    <span id="sum-fpy" class="font-bold font-mono-num text-emerald-700 dark:text-emerald-300">100.0% (เสีย 0.0%)</span>
+                </div>
+                <div class="p-2 rounded-xl sh-sub border text-[11px]">
+                    <span class="sh-text-muted block">ต้นทุน / พลังงาน & คาร์บอน</span>
+                    <span id="sum-cost" class="font-bold font-mono-num sh-text-main">0.0 บ./ใบ | 0.0 kWh</span>
+                </div>
+            </div>
+
+            <div class="sh-sub border rounded-xl p-3 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-xs font-bold sh-text-main">📄 บันทึกผลการทดลอง (พร้อมคัดลอกส่งอาจารย์ หรือส่งออก Excel)</span>
+                    <div class="flex items-center gap-1.5">
+                        <button onclick="exportCSV()" class="px-3 py-1 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold cursor-pointer">📥 ส่งออก Excel (.CSV)</button>
+                        <button onclick="copyReportToClipboard()" class="px-3 py-1 rounded-lg bg-orange-600 hover:bg-orange-500 text-white text-xs font-bold cursor-pointer">📋 คัดลอกรายงาน</button>
+                    </div>
+                </div>
+                <textarea id="report-text" rows="7" readonly class="w-full text-[11px] font-mono-num sh-surface border rounded-lg p-2 focus:outline-none"></textarea>
+            </div>
+
+            <div class="bg-orange-500/10 border border-orange-500/35 rounded-xl p-3.5 space-y-2 text-xs">
+                <h4 class="font-bold sh-accent-text text-sm">🎓 โจทย์ท้าทายสำหรับนักศึกษาฝึกวิเคราะห์ (IE & Maintenance Assignment)</h4>
+                <ol class="list-decimal list-inside space-y-1.5 sh-text-main leading-relaxed">
+                    <li><strong>การแก้คอขวดปลายน้ำ 2 ระยะ (Downstream Bottleneck Shifting):</strong> แผนเริ่มต้น 1 กะ เป้าหมาย 1,150 ใบ (Takt Time 25.0 วิ/ใบ) มีคอขวดที่ ST-05 ติดสายรัดคาง (Eff.CT 36.0s) เมื่อเพิ่ม ST-05 เป็น 2 เครื่อง คอขวดจะย้ายไปสถานีใด และต้องจัดสรรเครื่องทั้ง 6 สถานีอย่างไรจึงจะดันค่า LBE แตะ ~88.9% และทัน Takt Time?</li>
+                    <li><strong>ผลกระทบของขนาด Lot และเวลา Setup (SMED):</strong> เมื่อจัดเครื่องเป็น 2, 2, 2, 1, 2, 2 แล้ว แต่ยังคง Lot = 60 ใบ (Setup ST-03: 3น., ST-04: 2น., ST-05: 2น.) ลองเปรียบเทียบยอดผลิตจริงและ OEE เมื่อขยาย Lot จาก 60 เป็น 120 ใบ</li>
+                    <li><strong>การวิเคราะห์สถานะเครื่องจักรและ Buffer (TOC):</strong> จากกราฟ Machine State Analysis (%) สถานีต้นน้ำ (ST-01) เกิด Blocked และสถานีปลายน้ำ (ST-06) เกิด Starved กี่เปอร์เซ็นต์ การเพิ่ม Buffer จาก 12 เป็น 20 ใบช่วยลดเวลา Blocked ได้จริงหรือไม่?</li>
+                    <li><strong>นโยบายซ่อมบำรุง (CM vs PM) และความยั่งยืน:</strong> เมื่อปรับอัตราการเสื่อมสภาพเป็น 2.5x เปรียบเทียบค่า Health Index, จำนวนครั้งเครื่องเสีย, ต้นทุนต่อใบ (บาท/ใบ) และการปล่อยก๊าซเรือนกระจก (kgCO₂e) ระหว่างรอซ่อมเมื่อเสีย (CM) กับการกดทำ PM ตามรอบ</li>
+                </ol>
+            </div>
+
+            <div class="flex justify-end gap-2">
+                <button onclick="closeSummaryModal(); openChartModal('all');" class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold cursor-pointer">📈 ดูกราฟวิเคราะห์ 5 รูป</button>
+                <button onclick="closeSummaryModal()" class="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold cursor-pointer">กลับสู่ฉาก 3D</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * ส่วนที่ 1: ข้อมูลกระบวนการผลิตหมวกนิรภัย 6 สถานี (IE Data Model)
+         * ============================================================================
+         * แผนการผลิตเริ่มต้น: 1 กะ (8 ชม. = 28,800 วิ) | Demand = 1,150 ใบ/วัน (Takt 25.0 วิ)
+         *   - เริ่มต้น [2, 2, 2, 1, 1, 1] (9 เครื่อง): คอขวด ST-05 (36.0s) | LBE 67.6% | Cap 800
+         *   - แก้รอบ 1 [2, 2, 2, 1, 2, 1] (10 เครื่อง): คอขวด ST-06 (32.0s) | LBE 66.7% | Cap 900
+         *   - แก้รอบ 2 [2, 2, 2, 1, 2, 2] (11 เครื่อง): คอขวด ST-04 (21.0s <= 25.0s!) | LBE 88.9% | Cap 1,371
+         */
+        const COST_CONSTANTS = {
+            rawMaterialPerUnit: 68.0, // เม็ดพลาสติก HDPE + ชุดรองใน 6 จุด + Ratchet + สายรัดคาง + สติ๊กเกอร์ (บาท/ใบ)
+            electricityTariff: 4.2,   // อัตราค่าไฟฟ้าอุตสาหกรรม (บาท/kWh)
+            carbonFactor: 0.50,       // ค่าสัมประสิทธิ์ก๊าซเรือนกระจก (kgCO2e/kWh)
+            breakdownRepairCost: 2200,// ค่าซ่อมฉุกเฉิน CM (บาท/ครั้ง)
+            pmServiceCost: 1100       // ค่าบำรุงรักษาเชิงป้องกัน PM (บาท/ครั้ง)
+        };
+
+        // พารามิเตอร์ผัง W-Shape Zig-Zag Chevron (4 แนวทแยง + ทางเข้า–ออกซ้ายขวา)
+        const IN_LEN = 2.50;
+        const OUT_LEN = 2.50;
+        const W_PTS = [
+            { x: -16.5, z: -5.0 }, // P0: West Peak (In)
+            { x: -8.25, z: 5.0 },  // P1: West Valley
+            { x: 0.0, z: -5.0 },   // P2: Center Peak
+            { x: 8.25, z: 5.0 },   // P3: East Valley
+            { x: 16.5, z: -5.0 }   // P4: East Peak (Out)
+        ];
+        const LEG_LEN = Math.hypot(8.25, 10.0); // 12.964 m
+        const TOTAL_TRACK_LEN = IN_LEN + 4 * LEG_LEN + OUT_LEN; // 56.86 m
+        const PART_SPACING = 0.72;
+
+        // ตำแหน่งสถานีบน 4 แนวทแยง (Config D: ช่องว่างระหว่างเครื่องเต็ม 3 เครื่อง >= 2.20m!)
+        const ST_GEO = [
+            { legIdx: 0, t: 0.32, sign: +1 }, // ST-01: L0 NE (north-west)
+            { legIdx: 0, t: 0.68, sign: -1 }, // ST-02: L0 SW (south-west)
+            { legIdx: 1, t: 0.55, sign: +1 }, // ST-03: L1 NW (north-center-left)
+            { legIdx: 2, t: 0.45, sign: +1 }, // ST-04: L2 NE (north-center-right)
+            { legIdx: 3, t: 0.32, sign: -1 }, // ST-05: L3 SE (south-east)
+            { legIdx: 3, t: 0.68, sign: +1 }  // ST-06: L3 NW (north-east)
+        ];
+        const STATION_S_POS = ST_GEO.map(g => IN_LEN + (g.legIdx + g.t) * LEG_LEN);
+
+        function getLegAnchor(legIdx, t, normalSign, offsetDist = 1.85) {
+            const a = W_PTS[legIdx];
+            const b = W_PTS[legIdx + 1];
+            const tx = (b.x - a.x) / LEG_LEN;
+            const tz = (b.z - a.z) / LEG_LEN;
+            const nx = normalSign * tz;
+            const nz = -normalSign * tx;
+            const bx = a.x + (b.x - a.x) * t;
+            const bz = a.z + (b.z - a.z) * t;
+            return {
+                beltX: bx, beltZ: bz,
+                machX: bx + offsetDist * nx, machZ: bz + offsetDist * nz,
+                tx, tz, nx, nz,
+                faceBeltRotY: Math.atan2(-nx, -nz)
+            };
+        }
+
+        const INITIAL_STATIONS = [
+            {
+                id: 0,
+                code: 'ST-01',
+                name: 'ฉีดขึ้นรูปเปลือกหมวก HDPE (Injection Molding)',
+                shortName: '1. ฉีดเปลือก HDPE',
+                cycleTime: 40,
+                machines: 2,
+                scrapRate: 0.012,
+                setupTime: 0,
+                powerRunKW: 58.0,
+                powerIdleKW: 14.0,
+                hourlyCost: 480.0,
+                color: 0xea580c, // ส้มนิรภัยเครื่องฉีดพลาสติก
+                geo: ST_GEO[0]
+            },
+            {
+                id: 1,
+                code: 'ST-02',
+                name: 'ตัดแต่งขอบ & เคลือบกัน UV (Trim & UV Coating)',
+                shortName: '2. ตัดแต่ง & UV',
+                cycleTime: 38,
+                machines: 2,
+                scrapRate: 0.009,
+                setupTime: 0,
+                powerRunKW: 28.0,
+                powerIdleKW: 7.0,
+                hourlyCost: 360.0,
+                color: 0x0284c7, // ฟ้าโคบอลต์ตู้อบเคลือบ UV
+                geo: ST_GEO[1]
+            },
+            {
+                id: 2,
+                code: 'ST-03',
+                name: 'เจาะช่องเสียบ CNC & สกรีนโลโก้ (Slot CNC & Print)',
+                shortName: '3. CNC & สกรีน',
+                cycleTime: 36,
+                machines: 2,
+                scrapRate: 0.008,
+                setupTime: 3 * 60, // Setup 3 นาที/Lot
+                powerRunKW: 18.0,
+                powerIdleKW: 4.0,
+                hourlyCost: 340.0,
+                color: 0x0f766e, // เขียว Teal ศูนย์เจาะช่อง
+                geo: ST_GEO[2]
+            },
+            {
+                id: 3,
+                code: 'ST-04',
+                name: 'ประกอบโครงรองใน 6 จุด (6-Pt Ratchet Harness)',
+                shortName: '4. โครงรองใน 6 จุด',
+                cycleTime: 21,
+                machines: 1,
+                scrapRate: 0.007,
+                setupTime: 2 * 60, // Setup 2 นาที/Lot
+                powerRunKW: 10.0,
+                powerIdleKW: 2.5,
+                hourlyCost: 290.0,
+                color: 0xd97706, // เหลืองอำพันสถานีประกอบ Ratchet
+                geo: ST_GEO[3]
+            },
+            {
+                id: 4,
+                code: 'ST-05',
+                name: 'ติดสายรัดคาง & แถบสะท้อนแสง (Chin Strap & Decal)',
+                shortName: '5. สายรัดคาง',
+                cycleTime: 36,
+                machines: 1,
+                scrapRate: 0.006,
+                setupTime: 2 * 60, // Setup 2 นาที/Lot
+                powerRunKW: 9.0,
+                powerIdleKW: 2.0,
+                hourlyCost: 270.0,
+                color: 0x4f46e5, // น้ำเงินอินดิโก้แท่นยึดสายรัด
+                geo: ST_GEO[4]
+            },
+            {
+                id: 5,
+                code: 'ST-06',
+                name: 'ทดสอบแรงกระแทก/ไฟฟ้า & บรรจุ (Impact/HV QC)',
+                shortName: '6. ทดสอบ Impact/HV',
+                cycleTime: 32,
+                machines: 1,
+                scrapRate: 0.005,
+                setupTime: 0,
+                powerRunKW: 14.0,
+                powerIdleKW: 3.0,
+                hourlyCost: 300.0,
+                color: 0xdc2626, // แดงความปลอดภัยสถานี QC ทดสอบ
+                geo: ST_GEO[5]
+            }
+        ];
+
+        let simState = {
+            running: false,
+            speed: 1,
+            simTimeSec: 0,
+            day: 1,
+            shiftsPerDay: 1,
+            dailyDemand: 1150,
+            lotSize: 60,
+            bufferCapacity: 12,
+            failureMultiplier: 1.0,
+            materialShortageTimer: 0,
+            goodOutput: 0,
+            totalScrap: 0,
+            breakdownCount: 0,
+            pmCount: 0,
+            palletCount: 0,
+            rawStockCount: 12,
+            summaryShownToday: false,
+            chartHistory: [{ timeHr: 0, actual: 0, scrap: 0, wip: 4, oee: 0, unitCost: 0 }],
+            lastChartRecordSec: 0
+        };
+
+        let isDarkMode = false;
+        let stationsRuntime = [];
+        let conveyorItems = [];
+        let rejectItems = [];
+
+        /**
+         * ============================================================================
+         * ส่วนที่ 2: ฉาก 3 มิติ W-Shape Zig-Zag Chevron (44m × 24m) & หมวกนิรภัย 3 ระยะ
+         * ============================================================================
+         */
+        let scene, camera, renderer, controls;
+        let ambientLight, dirLight, rimLight;
+        let floorMesh, gridHelper, wZoneMesh;
+        let factoryGroup = new THREE.Group();
+        let dynamicPartsGroup = new THREE.Group();
+        let beltStripeItems = [];
+        let agvInbound, agvOutbound;
+        let rawBagMeshes = [];
+        let fgHelmetMeshes = [];
+        let bottleneckRingMesh;
+        let dropHammerMesh;
+
+        // แชร์ Geometry/Material ของหมวกนิรภัย 3 ระยะการผลิต
+        let SHARED_HELMET_ASSETS = null;
+        function getSharedHelmetAssets() {
+            if (SHARED_HELMET_ASSETS) return SHARED_HELMET_ASSETS;
+            SHARED_HELMET_ASSETS = {
+                domeGeom: new THREE.SphereGeometry(0.24, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.54),
+                brimGeom: new THREE.CylinderGeometry(0.265, 0.275, 0.032, 18),
+                visorGeom: new THREE.BoxGeometry(0.26, 0.025, 0.14),
+                ribGeom: new THREE.BoxGeometry(0.06, 0.065, 0.42),
+                bandGeom: new THREE.CylinderGeometry(0.246, 0.252, 0.055, 18, 1, true),
+                ratchetGeom: new THREE.CylinderGeometry(0.055, 0.055, 0.05, 10),
+                strapGeom: new THREE.TorusGeometry(0.14, 0.016, 6, 14, Math.PI),
+                badgeGeom: new THREE.PlaneGeometry(0.11, 0.07),
+                rawMat: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.58, metalness: 0.04 }),
+                yellowMat: new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.28, metalness: 0.06 }),
+                orangeMat: new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.24, metalness: 0.08 }),
+                reflectMat: new THREE.MeshBasicMaterial({ color: 0xf1f5f9, side: THREE.DoubleSide }),
+                navyBandMat: new THREE.MeshBasicMaterial({ color: 0x0f2942, side: THREE.DoubleSide }),
+                harnessMat: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 }),
+                redKnobMat: new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4 }),
+                badgeMat: new THREE.MeshBasicMaterial({ color: 0x0284c7 })
+            };
+            return SHARED_HELMET_ASSETS;
+        }
+
+        function createHelmetMesh(stage) {
+            const a = getSharedHelmetAssets();
+            const g = new THREE.Group();
+            const shellMat = stage === 0 ? a.rawMat : (stage === 1 ? a.yellowMat : a.orangeMat);
+
+            // ขอบหมวก & กระบังหน้า
+            const brim = new THREE.Mesh(a.brimGeom, shellMat);
+            brim.position.y = 0.035;
+            brim.castShadow = true;
+            g.add(brim);
+
+            const visor = new THREE.Mesh(a.visorGeom, shellMat);
+            visor.position.set(0, 0.03, 0.25);
+            g.add(visor);
+
+            // โดมหมวกนิรภัย
+            const dome = new THREE.Mesh(a.domeGeom, shellMat);
+            dome.position.y = 0.04;
+            dome.castShadow = true;
+            g.add(dome);
+
+            if (stage >= 1) {
+                // สันกันกระแทกบนยอดหมวก (V-Rib)
+                const rib = new THREE.Mesh(a.ribGeom, shellMat);
+                rib.position.set(0, 0.255, 0);
+                g.add(rib);
+
+                // แถบคาดรอบหมวกสีกรมท่า/สะท้อนแสง
+                const band = new THREE.Mesh(a.bandGeom, stage === 1 ? a.navyBandMat : a.reflectMat);
+                band.position.y = 0.09;
+                g.add(band);
+
+                // โลโก้ด้านหน้า
+                const badge = new THREE.Mesh(a.badgeGeom, a.badgeMat);
+                badge.position.set(0, 0.16, 0.215);
+                badge.rotation.x = -0.35;
+                g.add(badge);
+            }
+
+            if (stage >= 2) {
+                // โครงรองในสีดำโผล่ใต้ขอบ + ปุ่มปรับ Ratchet สีแดงด้านหลัง + สายรัดคาง
+                const cradle = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.04, 14), a.harnessMat);
+                cradle.position.y = 0.015;
+                g.add(cradle);
+
+                const ratchet = new THREE.Mesh(a.ratchetGeom, a.redKnobMat);
+                ratchet.rotation.x = Math.PI / 2;
+                ratchet.position.set(0, 0.045, -0.255);
+                g.add(ratchet);
+
+                const strap = new THREE.Mesh(a.strapGeom, a.harnessMat);
+                strap.rotation.z = Math.PI;
+                strap.position.set(0, 0.055, 0.12);
+                g.add(strap);
+            }
+
+            return g;
+        }
+
+        function createRectGrid(width, depth, majorColor, minorColor) {
+            const g = new THREE.Group();
+            const matMajor = new THREE.LineBasicMaterial({ color: majorColor });
+            const matMinor = new THREE.LineBasicMaterial({ color: minorColor });
+            const ptsMajor = [], ptsMinor = [];
+            for (let x = -width / 2; x <= width / 2; x++) {
+                const arr = (x % 5 === 0) ? ptsMajor : ptsMinor;
+                arr.push(x, 0, -depth / 2, x, 0, depth / 2);
+            }
+            for (let z = -depth / 2; z <= depth / 2; z++) {
+                const arr = (z % 5 === 0) ? ptsMajor : ptsMinor;
+                arr.push(-width / 2, 0, z, width / 2, 0, z);
+            }
+            const geoMaj = new THREE.BufferGeometry();
+            geoMaj.setAttribute('position', new THREE.Float32BufferAttribute(ptsMajor, 3));
+            const geoMin = new THREE.BufferGeometry();
+            geoMin.setAttribute('position', new THREE.Float32BufferAttribute(ptsMinor, 3));
+            g.add(new THREE.LineSegments(geoMin, matMinor));
+            g.add(new THREE.LineSegments(geoMaj, matMajor));
+            return g;
+        }
+
+        function initThreeJS() {
+            const container = document.getElementById('canvas-container');
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0xe4ebf2);
+            scene.fog = new THREE.Fog(0xe4ebf2, 62, 138);
+
+            camera = new THREE.PerspectiveCamera(42, Math.max(container.clientWidth, 1) / Math.max(container.clientHeight, 1), 0.1, 240);
+            camera.position.set(0, 22, 31);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.06;
+            controls.maxPolarAngle = Math.PI / 2 - 0.04;
+            controls.minDistance = 6;
+            controls.maxDistance = 80;
+            controls.target.set(0, 0.8, -0.5);
+
+            ambientLight = new THREE.AmbientLight(0xffffff, 0.76);
+            scene.add(ambientLight);
+
+            dirLight = new THREE.DirectionalLight(0xf8fafc, 0.85);
+            dirLight.position.set(18, 38, 22);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 2048;
+            dirLight.shadow.mapSize.height = 2048;
+            dirLight.shadow.camera.near = 5;
+            dirLight.shadow.camera.far = 105;
+            const d = 26;
+            dirLight.shadow.camera.left = -d;
+            dirLight.shadow.camera.right = d;
+            dirLight.shadow.camera.top = d;
+            dirLight.shadow.camera.bottom = -d;
+            scene.add(dirLight);
+
+            rimLight = new THREE.DirectionalLight(0xfdba74, 0.25);
+            rimLight.position.set(-18, 16, -22);
+            scene.add(rimLight);
+
+            scene.add(factoryGroup);
+            scene.add(dynamicPartsGroup);
+
+            buildWShapeFactoryEnvironment();
+            buildWShapeConveyor();
+            buildSafetyLandmarks();
+            buildWShapeAGVSystem();
+
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        function buildWShapeFactoryEnvironment() {
+            // พื้นโรงงาน 44m × 24m (X: [-22, 22], Z: [-12, 12])
+            floorMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(44, 0.4, 24),
+                new THREE.MeshStandardMaterial({ color: 0xd7dfe8, roughness: 0.78, metalness: 0.06 })
+            );
+            floorMesh.position.y = -0.2;
+            floorMesh.receiveShadow = true;
+            scene.add(floorMesh);
+
+            gridHelper = createRectGrid(44, 24, 0x7b8ea3, 0xb7c4d3);
+            gridHelper.position.y = 0.01;
+            scene.add(gridHelper);
+
+            // เส้นเขตความปลอดภัยสีเหลือง–ส้มรอบโรงงาน (42m × 22m)
+            const yellowMat = new THREE.MeshBasicMaterial({ color: 0xeab308 });
+            [
+                { w: 42, d: 0.18, x: 0, z: -11.0 },
+                { w: 42, d: 0.18, x: 0, z: 11.0 },
+                { w: 0.18, d: 22, x: -21.0, z: 0 },
+                { w: 0.18, d: 22, x: 21.0, z: 0 }
+            ].forEach(l => {
+                const m = new THREE.Mesh(new THREE.PlaneGeometry(l.w, l.d), yellowMat);
+                m.rotation.x = -Math.PI / 2;
+                m.position.set(l.x, 0.02, l.z);
+                scene.add(m);
+            });
+
+            // พื้นเน้นโซนแนวทแยง W-Shape
+            wZoneMesh = new THREE.Mesh(
+                new THREE.PlaneGeometry(34.5, 14.5),
+                new THREE.MeshBasicMaterial({ color: 0x0284c7, transparent: true, opacity: 0.08 })
+            );
+            wZoneMesh.rotation.x = -Math.PI / 2;
+            wZoneMesh.position.set(0, 0.015, 0);
+            scene.add(wZoneMesh);
+
+            // วงแหวนเลเซอร์แสดงตำแหน่งคอขวด
+            const ringGeom = new THREE.RingGeometry(1.65, 2.0, 36);
+            ringGeom.rotateX(-Math.PI / 2);
+            bottleneckRingMesh = new THREE.Mesh(
+                ringGeom,
+                new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+            );
+            bottleneckRingMesh.position.set(0, 0.035, 0);
+            scene.add(bottleneckRingMesh);
+        }
+
+        function buildWShapeConveyor() {
+            const frameMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.62, roughness: 0.35 });
+            const beltMat = new THREE.MeshStandardMaterial({ color: 0x1c2430, roughness: 0.82 });
+            const stripeMat = new THREE.MeshBasicMaterial({ color: 0x94a3b8 });
+
+            const segments = [
+                { x1: -19.0, z1: -5.0, x2: -16.5, z2: -5.0 },
+                { x1: W_PTS[0].x, z1: W_PTS[0].z, x2: W_PTS[1].x, z2: W_PTS[1].z },
+                { x1: W_PTS[1].x, z1: W_PTS[1].z, x2: W_PTS[2].x, z2: W_PTS[2].z },
+                { x1: W_PTS[2].x, z1: W_PTS[2].z, x2: W_PTS[3].x, z2: W_PTS[3].z },
+                { x1: W_PTS[3].x, z1: W_PTS[3].z, x2: W_PTS[4].x, z2: W_PTS[4].z },
+                { x1: 16.5, z1: -5.0, x2: 19.0, z2: -5.0 }
+            ];
+
+            segments.forEach(seg => {
+                const dx = seg.x2 - seg.x1;
+                const dz = seg.z2 - seg.z1;
+                const len = Math.hypot(dx, dz);
+                const cx = (seg.x1 + seg.x2) / 2;
+                const cz = (seg.z1 + seg.z2) / 2;
+                // local +X aligned along (dx, dz) -> rotation.y = atan2(-dz, dx)
+                const rotY = Math.atan2(-dz, dx);
+
+                const frame = new THREE.Mesh(new THREE.BoxGeometry(len + 1.05, 0.16, 1.15), frameMat);
+                frame.position.set(cx, 0.68, cz);
+                frame.rotation.y = rotY;
+                frame.receiveShadow = true;
+                scene.add(frame);
+
+                const belt = new THREE.Mesh(new THREE.BoxGeometry(len + 0.85, 0.08, 0.94), beltMat);
+                belt.position.set(cx, 0.77, cz);
+                belt.rotation.y = rotY;
+                belt.receiveShadow = true;
+                scene.add(belt);
+
+                const numLegs = Math.max(2, Math.floor(len / 3.6));
+                for (let i = 0; i <= numLegs; i++) {
+                    const t = i / numLegs;
+                    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.62, 0.98), frameMat);
+                    leg.position.set(seg.x1 + dx * t, 0.31, seg.z1 + dz * t);
+                    leg.rotation.y = rotY;
+                    scene.add(leg);
+                }
+            });
+
+            // แถบลูกกลิ้งเคลื่อนที่วนตามแนวทแยง W-Shape (36 เส้น)
+            for (let i = 0; i < 36; i++) {
+                const stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.08, 0.84), stripeMat);
+                stripe.rotation.x = -Math.PI / 2;
+                scene.add(stripe);
+                beltStripeItems.push({ mesh: stripe, s: (i / 36) * TOTAL_TRACK_LEN });
+            }
+
+            // ถังคัดแยกหมวกเสีย QC สีแดง ตั้งกลางหุบเขาล่าง (X=0, Z=+1.5) ห่างจากแนวทแยงทั้ง 2 ด้าน > 4 ม.
+            const binGroup = new THREE.Group();
+            const binBase = new THREE.Mesh(
+                new THREE.BoxGeometry(1.35, 0.72, 1.35),
+                new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.45 })
+            );
+            binBase.position.y = 0.36;
+            binBase.castShadow = true;
+            binGroup.add(binBase);
+            const binHole = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.05, 1.1), new THREE.MeshBasicMaterial({ color: 0x450a0a }));
+            binHole.position.y = 0.73;
+            binGroup.add(binHole);
+            binGroup.position.set(0, 0, 1.5);
+            scene.add(binGroup);
+        }
+
+        function buildSafetyLandmarks() {
+            // 1. ไซโลเม็ดพลาสติก HDPE คู่ ด้านหลังฝั่งตะวันตก (ป้อนเข้า ST-01)
+            const siloMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.32, metalness: 0.65 });
+            const bandMat = new THREE.MeshBasicMaterial({ color: 0xf97316 });
+            [[-13.0, -8.8], [-10.8, -8.8]].forEach(([sx, sz]) => {
+                const sg = new THREE.Group();
+                const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 3.6, 20), siloMat);
+                cyl.position.y = 2.0;
+                cyl.castShadow = true;
+                sg.add(cyl);
+                const cone = new THREE.Mesh(new THREE.ConeGeometry(0.85, 0.9, 20), siloMat);
+                cone.position.y = 4.25;
+                sg.add(cone);
+                const band = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.86, 0.25, 20), bandMat);
+                band.position.y = 2.8;
+                sg.add(band);
+                const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.72, 0.4, 12), new THREE.MeshStandardMaterial({ color: 0x334155 }));
+                stand.position.y = 0.2;
+                sg.add(stand);
+                sg.position.set(sx, 0, sz);
+                scene.add(sg);
+            });
+
+            // 2. หอทดสอบแรงกระแทกหมวกนิรภัย (Drop-Impact Test Tower) ด้านหลังยอดกลาง P2 (0, -8.3)
+            const tower = new THREE.Group();
+            const postMat = new THREE.MeshStandardMaterial({ color: 0x0f2942, roughness: 0.4, metalness: 0.6 });
+            const basePlate = new THREE.Mesh(
+                new THREE.BoxGeometry(2.6, 0.22, 1.8),
+                new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.6 })
+            );
+            basePlate.position.y = 0.11;
+            basePlate.receiveShadow = true;
+            tower.add(basePlate);
+
+            [[-1.0, -0.6], [1.0, -0.6], [-1.0, 0.6], [1.0, 0.6]].forEach(([px, pz]) => {
+                const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 4.8, 0.14), postMat);
+                post.position.set(px, 2.5, pz);
+                post.castShadow = true;
+                tower.add(post);
+            });
+
+            const roof = new THREE.Mesh(
+                new THREE.BoxGeometry(2.4, 0.28, 1.6),
+                new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.4 })
+            );
+            roof.position.y = 4.95;
+            tower.add(roof);
+
+            // หัวเหล็กทดสอบแรงกระแทกเคลื่อนที่ขึ้น–ลง
+            dropHammerMesh = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.28, 0.28, 0.42, 16),
+                new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.2 })
+            );
+            dropHammerMesh.position.set(0, 3.2, 0);
+            tower.add(dropHammerMesh);
+
+            // หมวกนิรภัยตัวอย่างบนแท่นทดสอบ
+            const demoHelmet = createHelmetMesh(2);
+            demoHelmet.scale.set(1.5, 1.5, 1.5);
+            demoHelmet.position.set(0, 0.26, 0);
+            tower.add(demoHelmet);
+
+            tower.position.set(0, 0, -8.3);
+            scene.add(tower);
+        }
+
+        function buildWShapeAGVSystem() {
+            const trackMat = new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.55 });
+
+            // ราง AGV วิ่งแนวดิ่ง (N <-> S) ชิดฝั่งตะวันตกและตะวันออก
+            const trackIn = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 4.2), trackMat);
+            trackIn.rotation.x = -Math.PI / 2;
+            trackIn.position.set(-20.0, 0.025, -8.3);
+            scene.add(trackIn);
+
+            const trackOut = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 4.2), trackMat);
+            trackOut.rotation.x = -Math.PI / 2;
+            trackOut.position.set(20.0, 0.025, -8.3);
+            scene.add(trackOut);
+
+            const palletMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.72, metalness: 0.2 });
+            const pIn = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.16, 1.6), palletMat);
+            pIn.position.set(-20.0, 0.08, -5.0);
+            pIn.receiveShadow = true;
+            scene.add(pIn);
+
+            const pOut = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.16, 1.6), palletMat);
+            pOut.position.set(20.0, 0.08, -5.0);
+            pOut.receiveShadow = true;
+            scene.add(pOut);
+
+            // กองถุงเม็ดพลาสติก HDPE ขาเข้า (12 ถุง)
+            rawBagMeshes = [];
+            const bagG = new THREE.BoxGeometry(0.46, 0.18, 0.34);
+            const bagM = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.78 });
+            for (let i = 0; i < 12; i++) {
+                const bag = new THREE.Mesh(bagG, bagM);
+                const col = i % 2;
+                const row = Math.floor((i % 6) / 2);
+                const layer = Math.floor(i / 6);
+                bag.position.set(-20.0 + (col - 0.5) * 0.54, 0.25 + layer * 0.20, -5.0 + (row - 1.0) * 0.44);
+                bag.castShadow = true;
+                scene.add(bag);
+                rawBagMeshes.push(bag);
+            }
+
+            // กองหมวกนิรภัยสำเร็จรูปขาออก (8 ใบ/รอบ AGV)
+            fgHelmetMeshes = [];
+            for (let i = 0; i < 8; i++) {
+                const h = createHelmetMesh(2);
+                const col = i % 2;
+                const row = Math.floor((i % 4) / 2);
+                const layer = Math.floor(i / 4);
+                h.scale.set(0.88, 0.88, 0.88);
+                h.position.set(20.0 + (col - 0.5) * 0.56, 0.16 + layer * 0.28, -5.0 + (row - 0.5) * 0.62);
+                h.visible = false;
+                scene.add(h);
+                fgHelmetMeshes.push(h);
+            }
+
+            agvInbound = createAGVModel(0xf97316);
+            agvInbound.position.set(-20.0, 0, -9.6);
+            scene.add(agvInbound);
+
+            agvOutbound = createAGVModel(0x0284c7);
+            agvOutbound.position.set(20.0, 0, -9.6);
+            scene.add(agvOutbound);
+        }
+
+        function createAGVModel(colorHex) {
+            const g = new THREE.Group();
+            const body = new THREE.Mesh(
+                new THREE.BoxGeometry(1.4, 0.28, 1.7),
+                new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.36, metalness: 0.46 })
+            );
+            body.position.y = 0.2;
+            body.castShadow = true;
+            g.add(body);
+            const lightBar = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.08, 0.08), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+            lightBar.position.set(0, 0.22, 0.86);
+            g.add(lightBar);
+            const cargo = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.12, 1.25), new THREE.MeshStandardMaterial({ color: 0x334155 }));
+            cargo.position.y = 0.4;
+            g.add(cargo);
+            return g;
+        }
+
+        function getConveyorTransformAtS(s) {
+            const cs = Math.max(0, Math.min(TOTAL_TRACK_LEN, s));
+            if (cs <= IN_LEN) {
+                return { x: -19.0 + cs, y: 0.82, z: -5.0, rotY: 0 };
+            }
+            const rem = cs - IN_LEN;
+            if (rem < 4 * LEG_LEN) {
+                const li = Math.min(3, Math.floor(rem / LEG_LEN));
+                const d = rem - li * LEG_LEN;
+                const frac = d / LEG_LEN;
+                const a = W_PTS[li];
+                const b = W_PTS[li + 1];
+                const x = a.x + (b.x - a.x) * frac;
+                const z = a.z + (b.z - a.z) * frac;
+                const rotY = Math.atan2(-(b.z - a.z), b.x - a.x);
+                return { x, y: 0.82, z, rotY };
+            }
+            const d = rem - 4 * LEG_LEN;
+            return { x: 16.5 + d, y: 0.82, z: -5.0, rotY: 0 };
+        }
+
+        function rebuild3DMachines() {
+            while (factoryGroup.children.length > 0) {
+                factoryGroup.remove(factoryGroup.children[0]);
+            }
+
+            stationsRuntime.forEach((st, sIdx) => {
+                const count = st.machines.length;
+                const anc = getLegAnchor(st.geo.legIdx, st.geo.t, st.geo.sign, 1.85);
+                for (let mIdx = 0; mIdx < count; mIdx++) {
+                    const offset = (mIdx - (count - 1) / 2) * 1.66;
+                    const mx = anc.machX + offset * anc.tx;
+                    const mz = anc.machZ + offset * anc.tz;
+
+                    const mg = createHelmetMachineModel(sIdx, st.color);
+                    mg.position.set(mx, 0, mz);
+                    mg.rotation.y = anc.faceBeltRotY;
+                    factoryGroup.add(mg);
+
+                    st.machines[mIdx].meshGroup = mg;
+                    st.machines[mIdx].beaconMesh = mg.getObjectByName('statusBeacon');
+                    st.machines[mIdx].baseStrip = mg.getObjectByName('baseStrip');
+                    st.machines[mIdx].movingTool = mg.getObjectByName('movingTool');
+                    st.machines[mIdx].sparkMesh = mg.getObjectByName('sparkEffect');
+
+                    if (st.machines[mIdx].currentItem) {
+                        placePartInMachine(st.machines[mIdx].currentItem, mg);
+                    }
+                }
+            });
+        }
+
+        function placePartInMachine(partItem, mg) {
+            if (!partItem || !mg) return;
+            partItem.mesh.visible = true;
+            const localOff = new THREE.Vector3(0, 0.72, 0.42);
+            localOff.applyAxisAngle(new THREE.Vector3(0, 1, 0), mg.rotation.y);
+            partItem.mesh.position.set(mg.position.x + localOff.x, localOff.y, mg.position.z + localOff.z);
+            partItem.mesh.rotation.y = mg.rotation.y;
+        }
+
+        function createHelmetMachineModel(stationIdx, colorHex) {
+            const group = new THREE.Group();
+            const bodyMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.34, metalness: 0.36 });
+            const darkMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.48, metalness: 0.55 });
+            const steelMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.25, metalness: 0.85 });
+
+            const base = new THREE.Mesh(new THREE.BoxGeometry(1.40, 0.68, 1.50), darkMat);
+            base.position.y = 0.34;
+            base.castShadow = true;
+            base.receiveShadow = true;
+            group.add(base);
+
+            const baseStrip = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.1, 1.54), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+            baseStrip.position.y = 0.68;
+            baseStrip.name = 'baseStrip';
+            group.add(baseStrip);
+
+            if (stationIdx === 0) {
+                // ST-01: เครื่องฉีดพลาสติก HDPE (Injection Molding Unit)
+                const barrel = new THREE.Mesh(new THREE.BoxGeometry(1.32, 1.52, 1.25), bodyMat);
+                barrel.position.set(0, 1.44, -0.05);
+                barrel.castShadow = true;
+                group.add(barrel);
+                const hopper = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.52, 12), steelMat);
+                hopper.rotation.x = Math.PI;
+                hopper.position.set(0, 2.46, -0.15);
+                group.add(hopper);
+                const clamp = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.55, 0.28), steelMat);
+                clamp.position.set(0, 1.45, 0.50);
+                clamp.name = 'movingTool';
+                group.add(clamp);
+                const heat = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.18, 0.08), new THREE.MeshBasicMaterial({ color: 0xfb923c }));
+                heat.position.set(0, 1.05, 0.60);
+                heat.visible = false;
+                heat.name = 'sparkEffect';
+                group.add(heat);
+            } else if (stationIdx === 1) {
+                // ST-02: ตู้ตัดแต่งขอบ & เคลือบ UV (UV Coating Chamber)
+                const cab = new THREE.Mesh(new THREE.BoxGeometry(1.36, 1.54, 1.28), bodyMat);
+                cab.position.set(0, 1.45, -0.05);
+                cab.castShadow = true;
+                group.add(cab);
+                const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.18, 0.26), steelMat);
+                lamp.position.set(0, 1.75, 0.45);
+                lamp.name = 'movingTool';
+                group.add(lamp);
+                const uvGlow = new THREE.Mesh(new THREE.BoxGeometry(0.90, 0.26, 0.14), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.72 }));
+                uvGlow.position.set(0, 1.22, 0.60);
+                uvGlow.visible = false;
+                uvGlow.name = 'sparkEffect';
+                group.add(uvGlow);
+            } else if (stationIdx === 2) {
+                // ST-03: ศูนย์เจาะช่องเสียบ CNC & สกรีนโลโก้
+                const housing = new THREE.Mesh(new THREE.BoxGeometry(1.34, 1.58, 1.32), bodyMat);
+                housing.position.set(0, 1.47, -0.05);
+                housing.castShadow = true;
+                group.add(housing);
+                const spindle = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.05, 0.56, 10), steelMat);
+                spindle.position.set(0, 1.62, 0.44);
+                spindle.name = 'movingTool';
+                group.add(spindle);
+                const spark = new THREE.Mesh(new THREE.OctahedronGeometry(0.13, 0), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+                spark.position.set(0, 1.15, 0.48);
+                spark.visible = false;
+                spark.name = 'sparkEffect';
+                group.add(spark);
+            } else if (stationIdx === 3) {
+                // ST-04: โต๊ะประกอบโครงรองใน 6 จุด (Harness Assembly)
+                const wall = new THREE.Mesh(new THREE.BoxGeometry(1.28, 1.24, 0.60), bodyMat);
+                wall.position.set(0, 1.30, -0.34);
+                wall.castShadow = true;
+                group.add(wall);
+                const arm = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.72, 0.24), steelMat);
+                arm.position.set(0, 1.65, 0.36);
+                arm.name = 'movingTool';
+                group.add(arm);
+                const led = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.08, 0.08), new THREE.MeshBasicMaterial({ color: 0xfde047 }));
+                led.position.set(0, 1.88, 0.02);
+                led.visible = false;
+                led.name = 'sparkEffect';
+                group.add(led);
+            } else if (stationIdx === 4) {
+                // ST-05: แท่นติดสายรัดคาง & แถบสะท้อนแสง
+                const arch = new THREE.Mesh(new THREE.BoxGeometry(1.30, 1.46, 0.40), bodyMat);
+                arch.position.set(0, 1.41, -0.05);
+                arch.castShadow = true;
+                group.add(arch);
+                const press = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.28, 0.46), steelMat);
+                press.position.set(0, 1.72, 0.28);
+                press.name = 'movingTool';
+                group.add(press);
+                const glow = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.032, 8, 18), new THREE.MeshBasicMaterial({ color: 0x818cf8 }));
+                glow.rotation.x = Math.PI / 2;
+                glow.position.set(0, 1.0, 0.36);
+                glow.visible = false;
+                glow.name = 'sparkEffect';
+                group.add(glow);
+            } else {
+                // ST-06: ซุ้มทดสอบแรงกระแทก/ไฟฟ้า (Impact/HV QC) & แขนบรรจุ
+                const col = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.82, 0.62), bodyMat);
+                col.position.set(0, 1.59, -0.32);
+                col.castShadow = true;
+                group.add(col);
+                const head = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.32, 0.98), bodyMat);
+                head.position.set(0, 2.34, 0.06);
+                group.add(head);
+                const flash = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.14, 0.22), new THREE.MeshBasicMaterial({ color: 0xfca5a5 }));
+                flash.position.set(0, 1.70, 0.32);
+                flash.visible = false;
+                flash.name = 'sparkEffect';
+                group.add(flash);
+                const arm = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 1.12), steelMat);
+                arm.position.set(0, 2.02, 0.18);
+                arm.name = 'movingTool';
+                group.add(arm);
+            }
+
+            // เสาไฟ Andon 3 สี
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.56, 8), darkMat);
+            pole.position.set(0.54, 2.38, 0.52);
+            group.add(pole);
+
+            const beaconMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xfacc15, emissiveIntensity: 0.9 });
+            const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.3, 12), beaconMat);
+            beacon.position.set(0.54, 2.74, 0.52);
+            beacon.name = 'statusBeacon';
+            group.add(beacon);
+
+            return group;
+        }
+
+        /**
+         * ============================================================================
+         * ส่วนที่ 3: ฟิสิกส์สายพานสะสมงาน, สถานะ 5 ประเภท และ Health Index
+         * ============================================================================
+         */
+        function createMachineObj(id) {
+            return {
+                id,
+                state: 'IDLE',
+                progressSec: 0,
+                downTimerSec: 0,
+                setupTimerSec: 0,
+                partsInLotCount: 0,
+                busyTimeSec: 0,
+                starvedTimeSec: 0,
+                blockedTimeSec: 0,
+                totalSetupSec: 0,
+                downTimeSec: 0,
+                healthIndex: 100.0,
+                currentItem: null
+            };
+        }
+
+        function initSimulationData() {
+            stationsRuntime = INITIAL_STATIONS.map(cfg => {
+                const mList = [];
+                for (let i = 0; i < cfg.machines; i++) mList.push(createMachineObj(i));
+                return { ...cfg, machines: mList, completedCount: 0, scrapCount: 0 };
+            });
+
+            conveyorItems.forEach(item => dynamicPartsGroup.remove(item.mesh));
+            rejectItems.forEach(r => dynamicPartsGroup.remove(r.mesh));
+            conveyorItems = [];
+            rejectItems = [];
+
+            simState.simTimeSec = 0;
+            simState.day = 1;
+            simState.materialShortageTimer = 0;
+            simState.goodOutput = 0;
+            simState.totalScrap = 0;
+            simState.breakdownCount = 0;
+            simState.pmCount = 0;
+            simState.palletCount = 0;
+            simState.rawStockCount = 12;
+            simState.summaryShownToday = false;
+            simState.chartHistory = [{ timeHr: 0, actual: 0, scrap: 0, wip: 4, oee: 0, unitCost: 0 }];
+            simState.lastChartRecordSec = 0;
+
+            for (let i = 0; i < 4; i++) {
+                spawnRawHelmet(5.2 - i * PART_SPACING);
+            }
+
+            rebuild3DMachines();
+            createStationLabels();
+            updateUIControls();
+            updateKPIs();
+            if (isChartModalOpen) updateModalCharts();
+        }
+
+        function spawnRawHelmet(initialS = 0.5) {
+            const mesh = createHelmetMesh(0);
+            const tf = getConveyorTransformAtS(initialS);
+            mesh.position.set(tf.x, tf.y, tf.z);
+            mesh.rotation.y = tf.rotY;
+            dynamicPartsGroup.add(mesh);
+
+            conveyorItems.push({
+                id: Math.random(),
+                s: initialS,
+                nextStationIdx: 0,
+                state: 'MOVING',
+                stage: 0,
+                mesh
+            });
+        }
+
+        function computeCurrentMetrics() {
+            const totalShiftSec = simState.shiftsPerDay * 8 * 3600;
+            const taktTimeSec = totalShiftSec / simState.dailyDemand;
+
+            let bottleneckStation = stationsRuntime[0];
+            let maxEffectiveCT = 0;
+            let sumEffCT = 0;
+
+            const effCTList = stationsRuntime.map(st => {
+                const effCT = st.cycleTime / st.machines.length;
+                sumEffCT += effCT;
+                if (effCT > maxEffectiveCT) {
+                    maxEffectiveCT = effCT;
+                    bottleneckStation = st;
+                }
+                return effCT;
+            });
+
+            const lbePct = (sumEffCT / (stationsRuntime.length * maxEffectiveCT)) * 100;
+            const balanceDelayPct = Math.max(0, 100 - lbePct);
+            const totalCapacityPerDay = Math.floor(totalShiftSec / maxEffectiveCT);
+
+            let totalAvailableSec = 0;
+            let totalLossSec = 0;
+            let sumBreakdownSec = 0;
+            let sumSetupSec = 0;
+            let sumStarvedSec = 0;
+            let sumBlockedSec = 0;
+            let totalMachines = 0;
+            let totalEnergyKWh = 0;
+            let totalMachineOpCost = 0;
+
+            const utilList = [];
+            const healthList = [];
+            const stateBreakdownList = [];
+
+            stationsRuntime.forEach(st => {
+                let stBusy = 0, stStarved = 0, stBlocked = 0, stSetup = 0, stDown = 0, stHiSum = 0;
+                st.machines.forEach(m => {
+                    stBusy += m.busyTimeSec;
+                    stStarved += m.starvedTimeSec;
+                    stBlocked += m.blockedTimeSec;
+                    stSetup += m.totalSetupSec;
+                    stDown += m.downTimeSec;
+                    stHiSum += m.healthIndex;
+                    totalMachines++;
+                });
+
+                sumBreakdownSec += stDown;
+                sumSetupSec += stSetup;
+                sumStarvedSec += stStarved;
+                sumBlockedSec += stBlocked;
+
+                const stTracked = stBusy + stStarved + stBlocked + stSetup + stDown;
+                const stAvail = Math.max(simState.simTimeSec * st.machines.length, 1);
+                totalAvailableSec += stAvail;
+                totalLossSec += (stDown + stSetup);
+
+                utilList.push(simState.simTimeSec > 0 ? Math.min(100, (stBusy / Math.max(stTracked, 1)) * 100) : 0);
+                healthList.push(stHiSum / st.machines.length);
+
+                if (stTracked > 0) {
+                    stateBreakdownList.push({
+                        proc: Number(((stBusy / stTracked) * 100).toFixed(1)),
+                        starved: Number(((stStarved / stTracked) * 100).toFixed(1)),
+                        blocked: Number(((stBlocked / stTracked) * 100).toFixed(1)),
+                        setup: Number(((stSetup / stTracked) * 100).toFixed(1)),
+                        down: Number(((stDown / stTracked) * 100).toFixed(1))
+                    });
+                } else {
+                    stateBreakdownList.push({ proc: 0, starved: 0, blocked: 0, setup: 0, down: 0 });
+                }
+
+                const busyHrs = stBusy / 3600;
+                const idleHrs = Math.max(0, (stAvail - stBusy - stDown) / 3600);
+                totalEnergyKWh += (busyHrs * st.powerRunKW) + (idleHrs * st.powerIdleKW);
+                totalMachineOpCost += (stAvail / 3600) * st.hourlyCost;
+            });
+
+            const totalProduced = simState.goodOutput + simState.totalScrap;
+            const availability = simState.simTimeSec > 0 ? Math.max(0, 1 - (totalLossSec / totalAvailableSec)) : 1;
+            const operatingSec = Math.max(simState.simTimeSec * availability, 1);
+            const theoreticalMax = operatingSec / maxEffectiveCT;
+            const performance = simState.simTimeSec > 0 ? Math.min(1, totalProduced / theoreticalMax) : 0;
+            const quality = totalProduced > 0 ? (simState.goodOutput / totalProduced) : 1;
+            const oee = availability * performance * quality * 100;
+
+            const defectRatePct = totalProduced > 0 ? (simState.totalScrap / totalProduced) * 100 : 0;
+            const fpyPct = totalProduced > 0 ? (simState.goodOutput / totalProduced) * 100 : 100;
+            const onTimeDeliveryPct = Math.min(100, (simState.goodOutput / simState.dailyDemand) * 100);
+
+            const mDiv = Math.max(totalMachines, 1);
+            const avgDowntimeMin = totalLossSec / 60 / mDiv;
+            const avgBreakdownMin = sumBreakdownSec / 60 / mDiv;
+            const avgSetupMin = sumSetupSec / 60 / mDiv;
+            const avgStarvedMin = sumStarvedSec / 60 / mDiv;
+            const avgBlockedMin = sumBlockedSec / 60 / mDiv;
+
+            const rawMatCost = totalProduced * COST_CONSTANTS.rawMaterialPerUnit;
+            const energyCost = totalEnergyKWh * COST_CONSTANTS.electricityTariff;
+            const maintCost = (simState.breakdownCount * COST_CONSTANTS.breakdownRepairCost) + (simState.pmCount * COST_CONSTANTS.pmServiceCost);
+            const totalCost = rawMatCost + totalMachineOpCost + energyCost + maintCost;
+            const unitCost = simState.goodOutput > 0 ? (totalCost / simState.goodOutput) : 0;
+            const carbonKg = totalEnergyKWh * COST_CONSTANTS.carbonFactor;
+
+            return {
+                taktTimeSec, bottleneckStation, maxEffectiveCT, effCTList,
+                lbePct, balanceDelayPct, totalCapacityPerDay,
+                utilList, healthList, stateBreakdownList,
+                availability, performance, quality, oee,
+                totalProduced, defectRatePct, fpyPct, onTimeDeliveryPct,
+                avgDowntimeMin, avgBreakdownMin, avgSetupMin, avgStarvedMin, avgBlockedMin,
+                totalEnergyKWh, carbonKg, totalCost, unitCost
+            };
+        }
+
+        function stepSimulation(dtSec) {
+            simState.simTimeSec += dtSec;
+            const numStations = stationsRuntime.length;
+
+            if (simState.materialShortageTimer > 0) {
+                simState.materialShortageTimer = Math.max(0, simState.materialShortageTimer - dtSec);
+                if (simState.materialShortageTimer === 0) {
+                    addLog('เม็ดพลาสติก HDPE กลับมาป้อนปกติแล้ว', 'text-emerald-400');
+                }
+            }
+
+            if (simState.materialShortageTimer <= 0) {
+                const firstItem = conveyorItems.find(it => it.state !== 'PROCESSING');
+                const canFeed = !firstItem || firstItem.s > (0.5 + PART_SPACING * 1.1);
+                const preSt1 = conveyorItems.filter(it => it.nextStationIdx === 0 && it.state !== 'PROCESSING').length;
+                if (canFeed && preSt1 < 6) {
+                    spawnRawHelmet(0.5);
+                    simState.rawStockCount--;
+                    if (simState.rawStockCount <= 2) simState.rawStockCount = 12;
+                }
+            }
+
+            conveyorItems.sort((a, b) => b.s - a.s);
+            const conveyorSpeedMPS = 2.0;
+
+            for (let i = 0; i < conveyorItems.length; i++) {
+                const item = conveyorItems[i];
+                if (item.state === 'PROCESSING') continue;
+
+                const targetS = (item.nextStationIdx < numStations)
+                    ? (STATION_S_POS[item.nextStationIdx] - 0.65)
+                    : (TOTAL_TRACK_LEN - 0.4);
+
+                let limitS = targetS;
+                for (let j = i - 1; j >= 0; j--) {
+                    if (conveyorItems[j].state !== 'PROCESSING') {
+                        limitS = Math.min(limitS, conveyorItems[j].s - PART_SPACING);
+                        break;
+                    }
+                }
+
+                if (item.s < limitS) {
+                    item.s = Math.min(limitS, item.s + conveyorSpeedMPS * dtSec);
+                    item.state = 'MOVING';
+                }
+
+                if (item.nextStationIdx < numStations && Math.abs(item.s - targetS) < 0.12) {
+                    item.s = targetS;
+                    item.state = 'QUEUED';
+                }
+
+                if (item.nextStationIdx === numStations && item.s >= (TOTAL_TRACK_LEN - 0.6)) {
+                    dynamicPartsGroup.remove(item.mesh);
+                    conveyorItems.splice(i, 1);
+                    i--;
+                    simState.goodOutput++;
+                    simState.palletCount++;
+                    if (simState.palletCount > 8) simState.palletCount = 1;
+                }
+            }
+
+            for (let sIdx = 0; sIdx < numStations; sIdx++) {
+                const st = stationsRuntime[sIdx];
+                st.machines.forEach(m => {
+                    if (m.state === 'DOWN') {
+                        m.downTimerSec -= dtSec;
+                        m.downTimeSec += dtSec;
+                        if (m.downTimerSec <= 0) {
+                            m.state = 'IDLE';
+                            m.healthIndex = Math.min(100, m.healthIndex + 35);
+                            addLog(`ซ่อม ${st.code} #${m.id + 1} เสร็จ (HI: ${m.healthIndex.toFixed(0)}%)`, 'text-emerald-400');
+                        }
+                        return;
+                    }
+
+                    if (m.state === 'SETUP') {
+                        m.setupTimerSec -= dtSec;
+                        m.totalSetupSec += dtSec;
+                        if (m.setupTimerSec <= 0) {
+                            m.state = 'IDLE';
+                            m.partsInLotCount = 0;
+                        }
+                        return;
+                    }
+
+                    if (m.state === 'RUNNING') {
+                        if (m.progressSec < st.cycleTime) {
+                            const wearFactor = 1 + Math.pow((100 - m.healthIndex) / 45, 2);
+                            const failProbPerSec = 0.00010 * simState.failureMultiplier * wearFactor;
+                            if (simState.failureMultiplier > 0 && Math.random() < failProbPerSec * dtSec) {
+                                m.state = 'DOWN';
+                                m.downTimerSec = 180 + Math.random() * 210;
+                                m.healthIndex = Math.max(5, m.healthIndex - 15);
+                                simState.breakdownCount++;
+                                addLog(`⚠️ ${st.code} #${m.id + 1} ขัดข้อง (HI: ${m.healthIndex.toFixed(0)}%)`, 'text-rose-400');
+                                return;
+                            }
+                            m.progressSec += dtSec;
+                            m.busyTimeSec += dtSec;
+                            if (simState.failureMultiplier > 0) {
+                                m.healthIndex = Math.max(5, m.healthIndex - dtSec * 0.0015 * simState.failureMultiplier);
+                            }
+                        } else {
+                            m.blockedTimeSec += dtSec;
+                        }
+
+                        if (m.progressSec >= st.cycleTime) {
+                            const outS = STATION_S_POS[sIdx] + 0.7;
+                            const spaceClear = !conveyorItems.some(it => it.state !== 'PROCESSING' && Math.abs(it.s - outS) < PART_SPACING * 0.9);
+                            const bufCount = conveyorItems.filter(it => it.nextStationIdx === (sIdx + 1) && it.state !== 'PROCESSING').length;
+                            const canRelease = (sIdx === numStations - 1) ? spaceClear : (spaceClear && bufCount < simState.bufferCapacity);
+
+                            if (canRelease) {
+                                const part = m.currentItem;
+                                m.currentItem = null;
+                                m.progressSec = 0;
+                                m.state = 'IDLE';
+                                m.partsInLotCount++;
+
+                                if (Math.random() < st.scrapRate) {
+                                    st.scrapCount++;
+                                    simState.totalScrap++;
+                                    if (part) {
+                                        if (sIdx === 5 || sIdx === 4) spawnRejectAnimation(part.mesh);
+                                        else dynamicPartsGroup.remove(part.mesh);
+                                        const idx = conveyorItems.indexOf(part);
+                                        if (idx !== -1) conveyorItems.splice(idx, 1);
+                                    }
+                                } else {
+                                    st.completedCount++;
+                                    if (part) {
+                                        if (sIdx === 1) upgradeHelmetStage(part, 1);
+                                        if (sIdx === 3) upgradeHelmetStage(part, 2);
+                                        part.s = outS;
+                                        part.nextStationIdx = sIdx + 1;
+                                        part.state = 'MOVING';
+                                        part.mesh.visible = true;
+                                    }
+                                }
+
+                                if (st.setupTime > 0 && m.partsInLotCount >= simState.lotSize) {
+                                    m.state = 'SETUP';
+                                    m.setupTimerSec = st.setupTime;
+                                }
+                            }
+                        }
+                        return;
+                    }
+
+                    if (m.state === 'IDLE') {
+                        const queued = conveyorItems.find(it => it.nextStationIdx === sIdx && it.state === 'QUEUED');
+                        if (queued) {
+                            queued.state = 'PROCESSING';
+                            placePartInMachine(queued, m.meshGroup);
+                            m.currentItem = queued;
+                            m.state = 'RUNNING';
+                            m.progressSec = 0;
+                        } else {
+                            m.starvedTimeSec += dtSec;
+                        }
+                    }
+                });
+            }
+
+            if (simState.simTimeSec - simState.lastChartRecordSec >= 600) {
+                simState.lastChartRecordSec = simState.simTimeSec;
+                const metrics = computeCurrentMetrics();
+                simState.chartHistory.push({
+                    timeHr: simState.simTimeSec / 3600,
+                    actual: simState.goodOutput,
+                    scrap: simState.totalScrap,
+                    wip: conveyorItems.length,
+                    oee: Number(metrics.oee.toFixed(1)),
+                    unitCost: Number(metrics.unitCost.toFixed(1))
+                });
+            }
+
+            const endSec = simState.shiftsPerDay * 8 * 3600;
+            if (simState.simTimeSec >= endSec && !simState.summaryShownToday) {
+                simState.summaryShownToday = true;
+                const metrics = computeCurrentMetrics();
+                simState.chartHistory.push({
+                    timeHr: simState.simTimeSec / 3600,
+                    actual: simState.goodOutput,
+                    scrap: simState.totalScrap,
+                    wip: conveyorItems.length,
+                    oee: Number(metrics.oee.toFixed(1)),
+                    unitCost: Number(metrics.unitCost.toFixed(1))
+                });
+                pauseSim();
+                updateKPIs();
+                addLog(`🏁 จบกะการทำงาน ได้หมวกนิรภัยดี ${simState.goodOutput} ใบ`, 'text-orange-300');
+                openSummaryModal();
+            }
+        }
+
+        function upgradeHelmetStage(part, newStage) {
+            if (part.stage === newStage) return;
+            part.stage = newStage;
+            const oldPos = part.mesh.position.clone();
+            const oldRot = part.mesh.rotation.clone();
+            dynamicPartsGroup.remove(part.mesh);
+
+            const newMesh = createHelmetMesh(newStage);
+            newMesh.position.copy(oldPos);
+            newMesh.rotation.copy(oldRot);
+            dynamicPartsGroup.add(newMesh);
+            part.mesh = newMesh;
+        }
+
+        function spawnRejectAnimation(mesh) {
+            mesh.visible = true;
+            const anc = getLegAnchor(ST_GEO[5].legIdx, ST_GEO[5].t, ST_GEO[5].sign, 0);
+            rejectItems.push({
+                mesh, progress: 0,
+                start: new THREE.Vector3(anc.beltX, 0.9, anc.beltZ),
+                end: new THREE.Vector3(0, 0.42, 1.5)
+            });
+        }
+
+        /**
+         * ============================================================================
+         * ส่วนที่ 4: แอนิเมชัน 3 มิติ & ระบบสลับธีม สว่าง / มืด
+         * ============================================================================
+         */
+        function update3DVisuals(realDt, nowMs) {
+            const visualSpeed = simState.running ? (0.7 + simState.speed * 0.25) : 0;
+
+            beltStripeItems.forEach(bs => {
+                if (visualSpeed > 0) {
+                    bs.s += realDt * visualSpeed * 1.45;
+                    if (bs.s > TOTAL_TRACK_LEN) bs.s -= TOTAL_TRACK_LEN;
+                }
+                const tf = getConveyorTransformAtS(bs.s);
+                bs.mesh.position.set(tf.x, 0.815, tf.z);
+                bs.mesh.rotation.z = tf.rotY;
+            });
+
+            conveyorItems.forEach(item => {
+                if (item.state === 'PROCESSING') return;
+                const tf = getConveyorTransformAtS(item.s);
+                item.mesh.position.set(tf.x, tf.y, tf.z);
+                item.mesh.rotation.y = tf.rotY;
+            });
+
+            for (let i = rejectItems.length - 1; i >= 0; i--) {
+                const r = rejectItems[i];
+                r.progress += realDt * 1.4;
+                if (r.progress >= 1) {
+                    dynamicPartsGroup.remove(r.mesh);
+                    rejectItems.splice(i, 1);
+                } else {
+                    r.mesh.position.lerpVectors(r.start, r.end, r.progress);
+                    r.mesh.position.y += Math.sin(r.progress * Math.PI) * 1.8;
+                    r.mesh.rotation.x += realDt * 4;
+                }
+            }
+
+            if (dropHammerMesh) {
+                if (simState.running) {
+                    const phase = (nowMs * 0.0022) % (Math.PI * 2);
+                    const drop = phase > 5.4 ? (phase - 5.4) / 0.88 : 0;
+                    dropHammerMesh.position.y = drop > 0 ? (3.8 - drop * 2.95) : (1.1 + (phase / 5.4) * 2.7);
+                } else {
+                    dropHammerMesh.position.y = 3.2;
+                }
+            }
+
+            stationsRuntime.forEach((st, sIdx) => {
+                st.machines.forEach((m, mIdx) => {
+                    let hex = 0xfacc15;
+                    if (m.state === 'RUNNING') hex = 0x10b981;
+                    if (m.state === 'DOWN') hex = 0xef4444;
+
+                    if (m.beaconMesh) {
+                        m.beaconMesh.material.color.setHex(hex);
+                        m.beaconMesh.material.emissive.setHex(hex);
+                    }
+                    if (m.baseStrip) m.baseStrip.material.color.setHex(hex);
+
+                    const isWorking = simState.running && m.state === 'RUNNING' && m.progressSec < st.cycleTime;
+                    const t = nowMs * 0.008 + mIdx;
+
+                    if (m.movingTool) {
+                        if (sIdx === 0) {
+                            m.movingTool.position.z = isWorking ? (0.44 + Math.sin(t * 1.6) * 0.14) : 0.50;
+                            if (m.sparkMesh) m.sparkMesh.visible = isWorking;
+                        } else if (sIdx === 1) {
+                            m.movingTool.position.x = isWorking ? (Math.sin(t * 2.0) * 0.16) : 0;
+                            if (m.sparkMesh) m.sparkMesh.visible = isWorking;
+                        } else if (sIdx === 2) {
+                            m.movingTool.position.x = isWorking ? (Math.sin(t * 1.8) * 0.24) : 0;
+                            if (m.sparkMesh) {
+                                m.sparkMesh.visible = isWorking && (Math.sin(t * 4.5) > 0);
+                                m.sparkMesh.position.x = m.movingTool.position.x;
+                            }
+                        } else if (sIdx === 3) {
+                            m.movingTool.position.y = isWorking ? (1.38 + Math.sin(t * 1.9) * 0.16) : 1.65;
+                            if (m.sparkMesh) m.sparkMesh.visible = isWorking;
+                        } else if (sIdx === 4) {
+                            m.movingTool.position.y = isWorking ? (1.42 + Math.sin(t * 2.2) * 0.20) : 1.72;
+                            if (m.sparkMesh) m.sparkMesh.visible = isWorking;
+                        } else if (sIdx === 5) {
+                            m.movingTool.rotation.y = isWorking ? (Math.sin(t) * 0.65) : 0;
+                            if (m.sparkMesh) m.sparkMesh.visible = isWorking;
+                        }
+                    }
+                });
+            });
+
+            if (bottleneckRingMesh) {
+                bottleneckRingMesh.material.opacity = 0.5 + 0.35 * Math.sin(nowMs * 0.006);
+            }
+
+            rawBagMeshes.forEach((mesh, idx) => { mesh.visible = idx < simState.rawStockCount; });
+            fgHelmetMeshes.forEach((mesh, idx) => { mesh.visible = idx < simState.palletCount; });
+
+            if (agvInbound && agvOutbound) {
+                const targetInZ = (simState.rawStockCount <= 4) ? -6.9 : -9.6;
+                agvInbound.position.z += (targetInZ - agvInbound.position.z) * 0.08;
+
+                const targetOutZ = (simState.palletCount >= 6) ? -6.9 : -9.6;
+                agvOutbound.position.z += (targetOutZ - agvOutbound.position.z) * 0.08;
+            }
+
+            updateStationLabelsPosition();
+        }
+
+        function toggleTheme() {
+            isDarkMode = !isDarkMode;
+            document.body.classList.toggle('dark', isDarkMode);
+
+            const btn = document.getElementById('btn-theme');
+            btn.innerHTML = isDarkMode ? '☀️ สว่าง' : '🌙 มืด';
+
+            if (scene) {
+                const bgHex = isDarkMode ? 0x1e2937 : 0xe4ebf2;
+                scene.background = new THREE.Color(bgHex);
+                scene.fog = new THREE.Fog(bgHex, isDarkMode ? 72 : 62, isDarkMode ? 148 : 138);
+                if (floorMesh) floorMesh.material.color.setHex(isDarkMode ? 0x48586b : 0xd7dfe8);
+                if (gridHelper) {
+                    scene.remove(gridHelper);
+                    gridHelper = isDarkMode
+                        ? createRectGrid(44, 24, 0x879cb3, 0x61748a)
+                        : createRectGrid(44, 24, 0x7b8ea3, 0xb7c4d3);
+                    gridHelper.position.y = 0.01;
+                    scene.add(gridHelper);
+                }
+                if (wZoneMesh) wZoneMesh.material.opacity = isDarkMode ? 0.16 : 0.08;
+                if (ambientLight) ambientLight.intensity = isDarkMode ? 0.72 : 0.76;
+                if (dirLight) dirLight.intensity = 0.85;
+                if (rimLight) rimLight.intensity = isDarkMode ? 0.45 : 0.25;
+            }
+
+            drawMiniOutputChart();
+            applyThemeToModalCharts();
+            showToast(isDarkMode ? '🌙 สลับเป็นโหมดมืด (Night Shift)' : '☀️ สลับเป็นโหมดสว่าง (Day Shift)');
+        }
+
+        /**
+         * ============================================================================
+         * ส่วนที่ 5: อัปเดต Left Workbench, Slim KPI Ribbon และ 5 กราฟ Chart.js
+         * ============================================================================
+         */
+        function getHealthColorCls(hi) {
+            if (hi >= 80) return 'text-emerald-700 dark:text-emerald-300';
+            if (hi >= 55) return 'text-amber-700 dark:text-amber-300';
+            if (hi >= 30) return 'text-orange-600 dark:text-orange-300';
+            return 'text-rose-600 dark:text-rose-300';
+        }
+
+        function updateKPIs() {
+            const totalMin = Math.floor(simState.simTimeSec / 60);
+            const hrs = Math.floor(totalMin / 60);
+            const mins = totalMin % 60;
+            const curShift = Math.min(simState.shiftsPerDay, Math.floor(hrs / 8) + 1);
+            document.getElementById('sim-clock').innerText = `วันที่ ${simState.day} | กะ ${curShift}/${simState.shiftsPerDay} | ${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
+
+            const metrics = computeCurrentMetrics();
+            const {
+                taktTimeSec, bottleneckStation, maxEffectiveCT, lbePct, balanceDelayPct, totalCapacityPerDay,
+                utilList, healthList, availability, performance, quality, oee,
+                defectRatePct, fpyPct, onTimeDeliveryPct, totalEnergyKWh, carbonKg, unitCost
+            } = metrics;
+
+            document.getElementById('header-takt').innerText = `${taktTimeSec.toFixed(1)} วิ/ใบ`;
+            document.getElementById('wb-takt-pill').innerText = `Takt ${taktTimeSec.toFixed(1)}s`;
+
+            const isMeetingTakt = maxEffectiveCT <= taktTimeSec;
+            if (bottleneckRingMesh) {
+                const g = bottleneckStation.geo;
+                const anc = getLegAnchor(g.legIdx, g.t, g.sign, 1.85);
+                const mCount = bottleneckStation.machines.length;
+                bottleneckRingMesh.position.set(anc.machX, 0.035, anc.machZ);
+                bottleneckRingMesh.rotation.y = anc.faceBeltRotY;
+                bottleneckRingMesh.scale.set(0.65 + mCount * 0.42, 1, 0.85);
+                bottleneckRingMesh.material.color.setHex(isMeetingTakt ? 0x10b981 : 0xef4444);
+            }
+
+            const bnCard = document.getElementById('kpi-card-bn');
+            const bnTitle = document.getElementById('bn-badge-title');
+            bnCard.className = isMeetingTakt
+                ? 'sh-card-click rounded-xl border px-2 py-1 shadow-sm bg-emerald-50/95 dark:bg-emerald-900/50 border-emerald-300 dark:border-emerald-400/70'
+                : 'sh-card-click rounded-xl border px-2 py-1 shadow-sm bg-rose-50/95 dark:bg-rose-900/50 border-rose-300 dark:border-rose-400/70';
+            bnTitle.innerText = isMeetingTakt ? '✅ สมดุลทันเป้า' : '🔥 คอขวดปัจจุบัน';
+            bnTitle.className = isMeetingTakt
+                ? 'text-[9px] font-bold text-emerald-700 dark:text-emerald-200 block leading-none'
+                : 'text-[9px] font-bold text-rose-700 dark:text-rose-200 block leading-none';
+
+            document.getElementById('kpi-bottleneck').innerText = `${bottleneckStation.code}: ${bottleneckStation.shortName.slice(3)}`;
+            document.getElementById('kpi-bottleneck-sub').innerText = `Eff ${maxEffectiveCT.toFixed(1)}s | LBE ${lbePct.toFixed(1)}%`;
+
+            document.getElementById('kpi-output').innerText = simState.goodOutput.toLocaleString();
+            document.getElementById('kpi-target-display').innerText = `/ ${simState.dailyDemand.toLocaleString()}`;
+            document.getElementById('kpi-scrap').innerText = `เสีย: ${simState.totalScrap.toLocaleString()} (${defectRatePct.toFixed(1)}%)`;
+
+            const elapsedHrs = Math.max(simState.simTimeSec / 3600, 0.001);
+            const throughput = simState.simTimeSec > 0 ? (simState.goodOutput / elapsedHrs) : 0;
+            const reqRate = simState.dailyDemand / (simState.shiftsPerDay * 8);
+            document.getElementById('kpi-throughput').innerText = throughput.toFixed(1);
+            document.getElementById('kpi-req-rate').innerText = `เป้า ${reqRate.toFixed(0)} | Cap ${totalCapacityPerDay.toLocaleString()}`;
+
+            document.getElementById('kpi-oee').innerText = `${oee.toFixed(1)}%`;
+            document.getElementById('kpi-otd-mini').innerText = `OTD ${onTimeDeliveryPct.toFixed(0)}%`;
+            document.getElementById('kpi-oee-sub').innerText = `A:${(availability * 100).toFixed(0)} P:${(performance * 100).toFixed(0)} Q:${(quality * 100).toFixed(0)}`;
+
+            document.getElementById('kpi-wip').innerText = conveyorItems.length;
+            document.getElementById('kpi-fpy-mini').innerText = `FPY: ${fpyPct.toFixed(1)}%`;
+
+            document.getElementById('kpi-energy').innerText = `${totalEnergyKWh.toFixed(1)} kWh`;
+            document.getElementById('kpi-unit-cost').innerText = unitCost.toFixed(1);
+            document.getElementById('kpi-carbon').innerText = `${carbonKg.toFixed(1)} kgCO₂e`;
+
+            document.getElementById('wb-cap').innerText = `${totalCapacityPerDay.toLocaleString()} ใบ/วัน`;
+            document.getElementById('wb-lbe').innerText = `${lbePct.toFixed(1)}% / ${balanceDelayPct.toFixed(1)}%`;
+            document.getElementById('wb-env').innerText = `${totalEnergyKWh.toFixed(1)} kWh | ${carbonKg.toFixed(1)} kg`;
+            document.getElementById('wb-maint').innerText = `${simState.breakdownCount} / ${simState.pmCount} ครั้ง`;
+
+            stationsRuntime.forEach((st, idx) => {
+                const uEl = document.getElementById(`st-util-${idx}`);
+                const hEl = document.getElementById(`st-hi-${idx}`);
+                const bEl = document.getElementById(`st-bar-${idx}`);
+                if (!uEl || !hEl || !bEl) return;
+                const u = utilList[idx];
+                const hi = healthList[idx];
+                const isBN = st.id === bottleneckStation.id;
+                uEl.innerText = `${u.toFixed(0)}%`;
+                hEl.innerText = `HI ${hi.toFixed(0)}%`;
+                hEl.className = `font-bold font-mono-num ${getHealthColorCls(hi)}`;
+                bEl.style.width = `${u}%`;
+                bEl.className = `h-full transition-all duration-300 ${isBN ? (isMeetingTakt ? 'bg-emerald-500' : 'bg-rose-500') : (u > 70 ? 'bg-orange-500' : 'bg-sky-500')}`;
+            });
+
+            drawMiniOutputChart();
+        }
+
+        function drawMiniOutputChart() {
+            const canvas = document.getElementById('mini-output-chart');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            const rect = canvas.getBoundingClientRect();
+            if (rect.width === 0 || rect.height === 0) return;
+
+            canvas.width = rect.width * window.devicePixelRatio;
+            canvas.height = rect.height * window.devicePixelRatio;
+            ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+
+            const w = rect.width, h = rect.height;
+            const padL = 28, padR = 8, padT = 8, padB = 14;
+            const plotW = w - padL - padR, plotH = h - padT - padB;
+            ctx.clearRect(0, 0, w, h);
+
+            ctx.strokeStyle = isDarkMode ? '#6e8196' : '#94a3b8';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(padL, padT);
+            ctx.lineTo(padL, h - padB);
+            ctx.lineTo(w - padR, h - padB);
+            ctx.stroke();
+
+            const maxHr = simState.shiftsPerDay * 8;
+            const maxY = Math.max(simState.dailyDemand * 1.15, simState.goodOutput * 1.15, 50);
+            ctx.fillStyle = isDarkMode ? '#b9c7d8' : '#526277';
+            ctx.font = '9px Inter, sans-serif';
+            ctx.fillText(Math.round(maxY), 1, padT + 6);
+            ctx.fillText('0', 14, h - padB);
+            ctx.fillText(`${maxHr}ชม.`, w - 26, h - 2);
+
+            ctx.strokeStyle = '#ef4444';
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([4, 3]);
+            ctx.beginPath();
+            ctx.moveTo(padL, h - padB);
+            ctx.lineTo(w - padR, (h - padB) - (simState.dailyDemand / maxY) * plotH);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            if (simState.chartHistory.length > 0) {
+                ctx.strokeStyle = isDarkMode ? '#fdba74' : '#ea580c';
+                ctx.lineWidth = 2.2;
+                ctx.beginPath();
+                simState.chartHistory.forEach((pt, idx) => {
+                    const x = padL + Math.min(1, pt.timeHr / maxHr) * plotW;
+                    const y = (h - padB) - Math.min(1, pt.actual / maxY) * plotH;
+                    if (idx === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                });
+                const curHr = simState.simTimeSec / 3600;
+                ctx.lineTo(padL + Math.min(1, curHr / maxHr) * plotW, (h - padB) - Math.min(1, simState.goodOutput / maxY) * plotH);
+                ctx.stroke();
+            }
+        }
+
+        let isChartModalOpen = false;
+        let modalCharts = { output: null, balance: null, states: null, util: null, wip: null };
+
+        const themeBgPlugin = {
+            id: 'customCanvasBackgroundColor',
+            beforeDraw: (chart) => {
+                const { ctx } = chart;
+                ctx.save();
+                ctx.globalCompositeOperation = 'destination-over';
+                ctx.fillStyle = isDarkMode ? '#263342' : '#ffffff';
+                ctx.fillRect(0, 0, chart.width, chart.height);
+                ctx.restore();
+            }
+        };
+
+        function applyThemeToModalCharts() {
+            const textColor = isDarkMode ? '#f1f5f9' : '#334155';
+            const gridColor = isDarkMode ? 'rgba(185, 199, 216, 0.22)' : 'rgba(100, 116, 139, 0.2)';
+            Object.values(modalCharts).forEach(ch => {
+                if (!ch) return;
+                if (ch.options.plugins?.legend?.labels) ch.options.plugins.legend.labels.color = textColor;
+                Object.values(ch.options.scales || {}).forEach(s => {
+                    if (!s.ticks) s.ticks = {};
+                    s.ticks.color = textColor;
+                    if (s.title) s.title.color = textColor;
+                    if (!s.grid) s.grid = {};
+                    s.grid.color = gridColor;
+                });
+                ch.update('none');
+            });
+        }
+
+        function initModalChartsIfNeeded() {
+            if (typeof Chart === 'undefined') {
+                showToast('⚠️ โหลดไลบรารีกราฟไม่ได้ กรุณาเช็กอินเทอร์เน็ต');
+                return false;
+            }
+            if (modalCharts.output) return true;
+
+            Chart.defaults.font.family = "'Sarabun', 'Inter', sans-serif";
+            Chart.defaults.font.size = 11;
+
+            modalCharts.output = new Chart(document.getElementById('modal-chart-output'), {
+                type: 'line',
+                plugins: [themeBgPlugin],
+                data: {
+                    labels: [],
+                    datasets: [
+                        { label: 'หมวกดีสะสม (ใบ)', data: [], borderColor: '#ea580c', backgroundColor: 'rgba(234, 88, 12, 0.16)', fill: true, tension: 0.25, borderWidth: 2.5, pointRadius: 2 },
+                        { label: 'เส้นเป้าหมาย (Target)', data: [], borderColor: '#ef4444', borderDash: [6, 4], borderWidth: 2, pointRadius: 0, fill: false },
+                        { label: 'ของเสียสะสม (Scrap)', data: [], borderColor: '#0284c7', borderWidth: 1.8, pointRadius: 2, fill: false }
+                    ]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: { legend: { position: 'top', labels: { boxWidth: 12, usePointStyle: true } } },
+                    scales: {
+                        x: { title: { display: true, text: 'เวลาจำลอง (ชม.:นาที)' } },
+                        y: { beginAtZero: true, title: { display: true, text: 'จำนวนหมวก (ใบ)' } }
+                    }
+                }
+            });
+
+            modalCharts.balance = new Chart(document.getElementById('modal-chart-balance'), {
+                type: 'bar',
+                plugins: [themeBgPlugin],
+                data: {
+                    labels: [],
+                    datasets: [
+                        { type: 'bar', label: 'Effective Cycle Time (วิ/ใบ)', data: [], backgroundColor: [], borderRadius: 6, barPercentage: 0.6 },
+                        { type: 'line', label: 'Takt Time เป้าหมาย (วิ/ใบ)', data: [], borderColor: '#ef4444', borderDash: [6, 4], borderWidth: 2.5, pointRadius: 0, fill: false }
+                    ]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: { legend: { position: 'top', labels: { boxWidth: 12 } } },
+                    scales: { y: { beginAtZero: true, title: { display: true, text: 'เวลาต่อใบ (วินาที)' } } }
+                }
+            });
+
+            modalCharts.states = new Chart(document.getElementById('modal-chart-states'), {
+                type: 'bar',
+                plugins: [themeBgPlugin],
+                data: {
+                    labels: [],
+                    datasets: [
+                        { label: 'Processing (ทำงาน %)', data: [], backgroundColor: '#10b981', stack: 'st' },
+                        { label: 'Starved (รองาน %)', data: [], backgroundColor: '#facc15', stack: 'st' },
+                        { label: 'Blocked (ติดส่งออก %)', data: [], backgroundColor: '#f97316', stack: 'st' },
+                        { label: 'Setup (เปลี่ยน Lot %)', data: [], backgroundColor: '#0284c7', stack: 'st' },
+                        { label: 'Breakdown (เสีย %)', data: [], backgroundColor: '#ef4444', stack: 'st' }
+                    ]
+                },
+                options: {
+                    indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { position: 'top', labels: { boxWidth: 12, usePointStyle: true } },
+                        tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label}: ${ctx.parsed.x.toFixed(1)}%` } }
+                    },
+                    scales: {
+                        x: { stacked: true, beginAtZero: true, max: 100, title: { display: true, text: 'สัดส่วนเวลา (%)' } },
+                        y: { stacked: true }
+                    }
+                }
+            });
+
+            modalCharts.util = new Chart(document.getElementById('modal-chart-util'), {
+                type: 'bar',
+                plugins: [themeBgPlugin],
+                data: {
+                    labels: [],
+                    datasets: [{ label: 'Utilization (%)', data: [], backgroundColor: [], borderRadius: 6, barPercentage: 0.58 }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: { y: { beginAtZero: true, max: 100, title: { display: true, text: 'Utilization (%)' } } }
+                }
+            });
+
+            modalCharts.wip = new Chart(document.getElementById('modal-chart-wip'), {
+                type: 'line',
+                plugins: [themeBgPlugin],
+                data: {
+                    labels: [],
+                    datasets: [
+                        { label: 'Total WIP (ใบ)', data: [], borderColor: '#0284c7', backgroundColor: 'rgba(2, 132, 199, 0.16)', fill: true, tension: 0.3, borderWidth: 2.2, pointRadius: 2, yAxisID: 'yWIP' },
+                        { label: 'OEE (%)', data: [], borderColor: '#ea580c', borderWidth: 2.2, tension: 0.25, pointRadius: 2, fill: false, yAxisID: 'yOEE' }
+                    ]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: { legend: { position: 'top', labels: { boxWidth: 12, usePointStyle: true } } },
+                    scales: {
+                        x: { title: { display: true, text: 'เวลาจำลอง (ชม.:นาที)' } },
+                        yWIP: { type: 'linear', position: 'left', beginAtZero: true, title: { display: true, text: 'WIP (ใบ)' } },
+                        yOEE: { type: 'linear', position: 'right', beginAtZero: true, max: 100, grid: { drawOnChartArea: false }, title: { display: true, text: 'OEE (%)' } }
+                    }
+                }
+            });
+
+            applyThemeToModalCharts();
+            return true;
+        }
+
+        function formatHrToLabel(hrFloat) {
+            const totalMin = Math.round(hrFloat * 60);
+            return `${String(Math.floor(totalMin / 60)).padStart(2, '0')}:${String(totalMin % 60).padStart(2, '0')}`;
+        }
+
+        function updateModalCharts() {
+            if (!isChartModalOpen || !initModalChartsIfNeeded()) return;
+
+            const m = computeCurrentMetrics();
+            const maxHr = simState.shiftsPerDay * 8;
+            const curHr = simState.simTimeSec / 3600;
+
+            document.getElementById('cm-time').innerText = formatHrToLabel(curHr);
+            document.getElementById('cm-oee').innerText = `${m.oee.toFixed(1)}%`;
+            document.getElementById('cm-lbe').innerText = `${m.lbePct.toFixed(1)}%`;
+
+            const liveDot = document.getElementById('chart-live-dot');
+            liveDot.innerText = simState.running ? '● อัปเดตสด' : '⏸ หยุดชั่วคราว';
+            liveDot.className = simState.running
+                ? 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                : 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-800 dark:text-amber-300';
+
+            const pts = [...simState.chartHistory];
+            const last = pts[pts.length - 1];
+            if (!last || Math.abs(curHr - last.timeHr) > 0.01) {
+                pts.push({ timeHr: curHr, actual: simState.goodOutput, scrap: simState.totalScrap, wip: conveyorItems.length, oee: Number(m.oee.toFixed(1)), unitCost: Number(m.unitCost.toFixed(1)) });
+            }
+
+            const labels = pts.map(p => formatHrToLabel(p.timeHr));
+            modalCharts.output.data.labels = labels;
+            modalCharts.output.data.datasets[0].data = pts.map(p => p.actual);
+            modalCharts.output.data.datasets[1].data = pts.map(p => Math.round((p.timeHr / maxHr) * simState.dailyDemand));
+            modalCharts.output.data.datasets[2].data = pts.map(p => p.scrap);
+            modalCharts.output.update('none');
+
+            modalCharts.balance.data.labels = stationsRuntime.map(s => `${s.code} (${s.machines.length})`);
+            modalCharts.balance.data.datasets[0].data = m.effCTList.map(v => Number(v.toFixed(1)));
+            modalCharts.balance.data.datasets[0].backgroundColor = stationsRuntime.map((st, i) => {
+                if (m.effCTList[i] > m.taktTimeSec) return '#ef4444';
+                if (st.id === m.bottleneckStation.id) return '#10b981';
+                return '#0284c7';
+            });
+            modalCharts.balance.data.datasets[1].data = stationsRuntime.map(() => Number(m.taktTimeSec.toFixed(1)));
+            modalCharts.balance.update('none');
+
+            modalCharts.states.data.labels = stationsRuntime.map(s => `${s.code} ${s.shortName.slice(3)} (${s.machines.length})`);
+            modalCharts.states.data.datasets[0].data = m.stateBreakdownList.map(s => s.proc);
+            modalCharts.states.data.datasets[1].data = m.stateBreakdownList.map(s => s.starved);
+            modalCharts.states.data.datasets[2].data = m.stateBreakdownList.map(s => s.blocked);
+            modalCharts.states.data.datasets[3].data = m.stateBreakdownList.map(s => s.setup);
+            modalCharts.states.data.datasets[4].data = m.stateBreakdownList.map(s => s.down);
+            modalCharts.states.update('none');
+
+            modalCharts.util.data.labels = stationsRuntime.map(s => `${s.code}`);
+            modalCharts.util.data.datasets[0].data = m.utilList.map(v => Number(v.toFixed(1)));
+            modalCharts.util.data.datasets[0].backgroundColor = stationsRuntime.map((st, i) => {
+                if (st.id === m.bottleneckStation.id) return (m.maxEffectiveCT <= m.taktTimeSec) ? '#10b981' : '#ef4444';
+                return m.utilList[i] > 70 ? '#ea580c' : '#0284c7';
+            });
+            modalCharts.util.update('none');
+
+            modalCharts.wip.data.labels = labels;
+            modalCharts.wip.data.datasets[0].data = pts.map(p => p.wip);
+            modalCharts.wip.data.datasets[1].data = pts.map(p => p.oee);
+            modalCharts.wip.update('none');
+        }
+
+        function openChartModal(tab = 'all') {
+            const modal = document.getElementById('chart-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            isChartModalOpen = true;
+            switchChartTab(tab);
+        }
+
+        function closeChartModal() {
+            document.getElementById('chart-modal').classList.add('hidden');
+            document.getElementById('chart-modal').classList.remove('flex');
+            isChartModalOpen = false;
+        }
+
+        function switchChartTab(tab) {
+            const keys = ['all', 'output', 'balance', 'states', 'util', 'wip'];
+            keys.forEach(k => {
+                const btn = document.getElementById(`ctab-${k}`);
+                if (!btn) return;
+                btn.className = (k === tab)
+                    ? 'ctab-btn px-2.5 py-1 rounded-lg font-bold bg-orange-600 text-white cursor-pointer'
+                    : 'ctab-btn px-2.5 py-1 rounded-lg font-semibold sh-btn-sec cursor-pointer';
+            });
+
+            const grid = document.getElementById('charts-grid');
+            const cKeys = ['output', 'balance', 'states', 'util', 'wip'];
+            const stateCard = document.getElementById('card-chart-states');
+
+            if (tab === 'all') {
+                grid.className = 'grid grid-cols-1 lg:grid-cols-2 gap-4';
+                cKeys.forEach(k => {
+                    const card = document.getElementById(`card-chart-${k}`);
+                    card.classList.remove('hidden');
+                    card.querySelector('.chart-wrap').className = (k === 'states')
+                        ? 'chart-wrap relative w-full h-56'
+                        : 'chart-wrap relative w-full h-52';
+                });
+                if (stateCard) stateCard.classList.add('lg:col-span-2');
+            } else {
+                grid.className = 'grid grid-cols-1 gap-4';
+                cKeys.forEach(k => {
+                    const card = document.getElementById(`card-chart-${k}`);
+                    if (k === tab) {
+                        card.classList.remove('hidden');
+                        card.querySelector('.chart-wrap').className = 'chart-wrap relative w-full h-[54vh] min-h-[340px]';
+                    } else {
+                        card.classList.add('hidden');
+                    }
+                });
+                if (stateCard) stateCard.classList.remove('lg:col-span-2');
+            }
+
+            updateModalCharts();
+            setTimeout(() => { Object.values(modalCharts).forEach(ch => { if (ch) ch.resize(); }); }, 30);
+        }
+
+        function downloadChartPNG(key, prefix) {
+            const chart = modalCharts[key];
+            if (!chart) return;
+            const a = document.createElement('a');
+            a.href = chart.toBase64Image('image/png', 1.0);
+            a.download = `${prefix}_safety_helmet.png`;
+            a.click();
+            showToast(`💾 ดาวน์โหลด ${prefix}_safety_helmet.png เรียบร้อย`);
+        }
+
+        /**
+         * ============================================================================
+         * ส่วนที่ 6: ส่งออก Excel (.CSV ภาษาไทย), Workbench Toggles, ป้าย 3 มิติ และสรุปผล
+         * ============================================================================
+         */
+        function exportCSV() {
+            const m = computeCurrentMetrics();
+            const clockStr = document.getElementById('sim-clock').innerText;
+            const rows = [
+                ['รายงานสรุปผลการจำลอง 3D Digital Twin V2: สายการผลิตหมวกนิรภัย (Safety Helmet)'],
+                ['ผังโรงงาน', 'W-Shape Zig-Zag Chevron 44m×24m (6 สถานี)'],
+                ['เวลาจำลอง', clockStr, 'เป้าหมายต่อวัน (ใบ)', simState.dailyDemand, 'ขนาด Lot (ใบ)', simState.lotSize],
+                [],
+                ['1. สรุปตัวชี้วัดหลัก (KPI Summary - ISO 22400)'],
+                ['ตัวชี้วัด', 'ค่าที่วัดได้', 'หน่วย'],
+                ['ผลผลิตดีสะสม (Good Output)', simState.goodOutput, 'ใบ'],
+                ['ของเสียสะสม (Scrap)', simState.totalScrap, 'ใบ'],
+                ['ผลผลิตรวม (Total Produced)', m.totalProduced, 'ใบ'],
+                ['กำลังผลิตสูงสุดตามทฤษฎี (Capacity)', m.totalCapacityPerDay, 'ใบ/วัน'],
+                ['อัตราผลผลิต (Throughput)', document.getElementById('kpi-throughput').innerText, 'ใบ/ชม.'],
+                ['Takt Time เป้าหมาย', m.taktTimeSec.toFixed(1), 'วินาที/ใบ'],
+                ['OEE', m.oee.toFixed(1), '%'],
+                ['Availability (A)', (m.availability * 100).toFixed(1), '%'],
+                ['Performance (P)', (m.performance * 100).toFixed(1), '%'],
+                ['Quality (Q)', (m.quality * 100).toFixed(1), '%'],
+                ['First Pass Yield (FPY)', m.fpyPct.toFixed(1), '%'],
+                ['Defect Rate', m.defectRatePct.toFixed(1), '%'],
+                ['On-Time Delivery (OTD)', m.onTimeDeliveryPct.toFixed(1), '%'],
+                ['Line Balancing Efficiency (LBE)', m.lbePct.toFixed(1), '%'],
+                ['Balance Delay', m.balanceDelayPct.toFixed(1), '%'],
+                ['สถานีคอขวดหลัก (Bottleneck)', `${m.bottleneckStation.code} ${m.bottleneckStation.shortName}`, 'สถานี'],
+                ['ต้นทุนการผลิตรวม (Total Cost)', m.totalCost.toFixed(2), 'บาท'],
+                ['ต้นทุนต่อใบ (Unit Cost)', m.unitCost.toFixed(2), 'บาท/ใบ'],
+                ['พลังงานไฟฟ้ารวม', m.totalEnergyKWh.toFixed(2), 'kWh'],
+                ['คาร์บอนฟุตพรินต์', m.carbonKg.toFixed(2), 'kgCO2e'],
+                ['จำนวนเครื่องเสีย (Breakdown)', simState.breakdownCount, 'ครั้ง'],
+                ['จำนวนครั้งทำ PM', simState.pmCount, 'ครั้ง'],
+                [],
+                ['2. ประสิทธิภาพและสถานะรายสถานีทั้ง 6 สถานี (Workstation & Machine State Analysis)'],
+                ['รหัส', 'ชื่อสถานี', 'จำนวนเครื่อง', 'Eff. CT (วิ)', 'Util (%)', 'Processing (%)', 'Starved (%)', 'Blocked (%)', 'Setup (%)', 'Breakdown (%)', 'Health Index (%)', 'งานดี', 'งานเสีย']
+            ];
+
+            stationsRuntime.forEach((st, i) => {
+                const sb = m.stateBreakdownList[i];
+                rows.push([
+                    st.code, st.name, st.machines.length, m.effCTList[i].toFixed(1), m.utilList[i].toFixed(1),
+                    sb.proc.toFixed(1), sb.starved.toFixed(1), sb.blocked.toFixed(1), sb.setup.toFixed(1), sb.down.toFixed(1),
+                    m.healthList[i].toFixed(1), st.completedCount, st.scrapCount
+                ]);
+            });
+
+            rows.push([]);
+            rows.push(['3. บันทึกตามช่วงเวลา (Time-Series Log)']);
+            rows.push(['เวลา (ชม.)', 'งานดีสะสม', 'งานเสียสะสม', 'WIP', 'OEE (%)', 'Unit Cost (บาท)']);
+            simState.chartHistory.forEach(pt => {
+                rows.push([pt.timeHr.toFixed(2), pt.actual, pt.scrap, pt.wip, pt.oee, pt.unitCost]);
+            });
+
+            const csvContent = '\uFEFF' + rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'safety_helmet_6stations_report.csv';
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('📥 ส่งออกไฟล์ safety_helmet_6stations_report.csv เรียบร้อย!');
+        }
+
+        function switchWbTab(tab) {
+            ['plan', 'chart', 'log'].forEach(k => {
+                const btn = document.getElementById(`wbtab-${k}`);
+                const pnl = document.getElementById(`wbpanel-${k}`);
+                if (!btn || !pnl) return;
+                if (k === tab) {
+                    btn.className = 'py-1 px-1 rounded-lg bg-orange-600 text-white font-bold cursor-pointer whitespace-nowrap';
+                    pnl.classList.remove('hidden');
+                } else {
+                    btn.className = 'py-1 px-1 rounded-lg sh-btn-sec font-semibold cursor-pointer whitespace-nowrap';
+                    pnl.classList.add('hidden');
+                }
+            });
+            if (tab === 'chart') {
+                setTimeout(() => drawMiniOutputChart(), 30);
+            }
+        }
+
+        let isWbOpen = true;
+        function toggleWorkbench() {
+            isWbOpen = !isWbOpen;
+            document.getElementById('left-workbench').classList.toggle('hidden', !isWbOpen);
+            document.getElementById('btn-toggle-wb').innerText = isWbOpen ? '◀ ซ่อนแผงซ้าย' : '▶ เปิดแผงซ้าย';
+            onWindowResize();
+            setTimeout(() => {
+                onWindowResize();
+                drawMiniOutputChart();
+            }, 30);
+        }
+
+        let isKpiOpen = true;
+        function toggleKpiRibbon() {
+            isKpiOpen = !isKpiOpen;
+            document.getElementById('kpi-ribbon').classList.toggle('hidden', !isKpiOpen);
+            document.getElementById('btn-toggle-kpi').innerText = isKpiOpen ? '📊 ซ่อน' : '📊 KPI';
+        }
+
+        function updateUIControls() {
+            const container = document.getElementById('station-controls-list');
+            container.innerHTML = '';
+
+            const takt = (simState.shiftsPerDay * 8 * 3600) / simState.dailyDemand;
+            let maxEff = 0;
+            stationsRuntime.forEach(s => { const e = s.cycleTime / s.machines.length; if (e > maxEff) maxEff = e; });
+            const overTakt = maxEff > takt;
+
+            stationsRuntime.forEach((st, idx) => {
+                const eff = st.cycleTime / st.machines.length;
+                const isBN = Math.abs(eff - maxEff) < 0.01;
+                const cardCls = isBN
+                    ? (overTakt
+                        ? 'bg-rose-500/10 border-rose-500/50'
+                        : 'bg-emerald-500/10 border-emerald-500/50')
+                    : 'sh-surface sh-border';
+                const badge = isBN
+                    ? (overTakt
+                        ? '<span class="text-[8.5px] bg-rose-600 text-white px-1 py-0.5 rounded-full leading-none shrink-0">คอขวด</span>'
+                        : '<span class="text-[8.5px] bg-emerald-600 text-white px-1 py-0.5 rounded-full leading-none shrink-0">ทันเป้า</span>')
+                    : '';
+                const effCls = isBN
+                    ? (overTakt ? 'text-rose-600 dark:text-rose-300' : 'text-emerald-700 dark:text-emerald-300')
+                    : 'sh-accent-text';
+
+                const div = document.createElement('div');
+                div.className = `px-2 py-1 rounded-lg border ${cardCls} space-y-1`;
+                div.innerHTML = `
+                    <div class="flex items-center justify-between gap-1">
+                        <div class="min-w-0">
+                            <div class="text-[10.5px] font-bold sh-text-main flex items-center gap-1 truncate">
+                                <span class="font-mono-num sh-accent-text">${st.code}</span>
+                                <span class="truncate">${st.shortName.slice(3)}</span>
+                                ${badge}
+                            </div>
+                            <div class="text-[9.5px] sh-text-muted font-mono-num">CT ${st.cycleTime}s | Eff <strong class="${effCls}">${eff.toFixed(1)}s</strong></div>
+                        </div>
+                        <div class="flex items-center gap-0.5 shrink-0">
+                            <button onclick="changeMachineCount(${idx}, -1)" class="w-5 h-5 rounded sh-btn-sec font-bold text-xs flex items-center justify-center cursor-pointer">-</button>
+                            <span class="w-3.5 text-center font-bold font-mono-num text-[11px] sh-text-main">${st.machines.length}</span>
+                            <button onclick="changeMachineCount(${idx}, 1)" class="w-5 h-5 rounded bg-orange-600 hover:bg-orange-500 text-white font-bold text-xs flex items-center justify-center cursor-pointer">+</button>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <div class="flex-1 h-1 sh-bar-track rounded-full overflow-hidden">
+                            <div id="st-bar-${idx}" class="h-full bg-orange-500 transition-all duration-300" style="width:0%"></div>
+                        </div>
+                        <span id="st-util-${idx}" class="text-[9px] font-mono-num sh-text-sub w-6 text-right">0%</span>
+                        <span id="st-hi-${idx}" class="text-[9px] font-bold font-mono-num text-emerald-700 dark:text-emerald-300 w-10 text-right">HI 100%</span>
+                    </div>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        function changeMachineCount(stationIdx, delta) {
+            const st = stationsRuntime[stationIdx];
+            const newCount = st.machines.length + delta;
+            if (newCount < 1 || newCount > 3) return;
+
+            if (delta > 0) {
+                st.machines.push(createMachineObj(st.machines.length));
+                addLog(`เพิ่ม ${st.code} เป็น ${newCount} เครื่อง`, 'text-orange-300');
+            } else {
+                const removed = st.machines.pop();
+                if (removed && removed.currentItem) {
+                    removed.currentItem.s = STATION_S_POS[stationIdx] - 0.65;
+                    removed.currentItem.state = 'QUEUED';
+                    removed.currentItem.mesh.visible = true;
+                }
+                addLog(`ลด ${st.code} เหลือ ${newCount} เครื่อง`, 'text-sky-300');
+            }
+
+            rebuild3DMachines();
+            createStationLabels();
+            updateUIControls();
+            updateKPIs();
+            if (isChartModalOpen) updateModalCharts();
+        }
+
+        function createStationLabels() {
+            const container = document.getElementById('labels-container');
+            container.innerHTML = '';
+
+            stationsRuntime.forEach((st, idx) => {
+                const el = document.createElement('div');
+                el.id = `label-st-${idx}`;
+                el.className = 'station-label px-2 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap';
+                el.innerHTML = `<span class="text-orange-300">${st.code}</span> ${st.shortName.slice(3)} <span class="bg-orange-600 text-white px-1 rounded text-[9px] ml-0.5">${st.machines.length}</span>`;
+                container.appendChild(el);
+            });
+
+            const zones = [
+                { id: 'label-tower', text: '🔨 หอทดสอบแรงกระแทก มอก.368' },
+                { id: 'label-silo', text: '🛢️ ไซโล HDPE' },
+                { id: 'label-raw', text: '🚜 เม็ด HDPE & AGV' },
+                { id: 'label-fg', text: '🪖 หมวกสำเร็จรูป & AGV' },
+                { id: 'label-scrap', text: '🗑️ ถังคัดแยกเสีย QC' }
+            ];
+            zones.forEach(z => {
+                const el = document.createElement('div');
+                el.id = z.id;
+                el.className = 'zone-label px-2 py-0.5 rounded-md text-[9.5px] font-bold whitespace-nowrap';
+                el.innerText = z.text;
+                container.appendChild(el);
+            });
+        }
+
+        function updateStationLabelsPosition() {
+            if (!camera) return;
+            stationsRuntime.forEach((st, idx) => {
+                const el = document.getElementById(`label-st-${idx}`);
+                if (!el) return;
+                const anc = getLegAnchor(st.geo.legIdx, st.geo.t, st.geo.sign, 1.85);
+                const yOff = (idx % 2 === 0) ? 3.25 : 3.95;
+                projectToScreen(new THREE.Vector3(anc.machX, yOff, anc.machZ), el);
+            });
+
+            const towerEl = document.getElementById('label-tower');
+            if (towerEl) projectToScreen(new THREE.Vector3(0, 5.4, -8.3), towerEl);
+
+            const siloEl = document.getElementById('label-silo');
+            if (siloEl) projectToScreen(new THREE.Vector3(-11.9, 5.0, -8.8), siloEl);
+
+            const rawEl = document.getElementById('label-raw');
+            if (rawEl) projectToScreen(new THREE.Vector3(-20.0, 1.4, -5.0), rawEl);
+
+            const fgEl = document.getElementById('label-fg');
+            if (fgEl) projectToScreen(new THREE.Vector3(20.0, 1.4, -5.0), fgEl);
+
+            const scrapEl = document.getElementById('label-scrap');
+            if (scrapEl) projectToScreen(new THREE.Vector3(0, 1.25, 1.5), scrapEl);
+        }
+
+        function projectToScreen(vec3, domEl) {
+            const container = document.getElementById('canvas-container');
+            const rect = container.getBoundingClientRect();
+            vec3.project(camera);
+            if (vec3.z > 1) {
+                domEl.style.opacity = '0';
+                return;
+            }
+            domEl.style.opacity = '1';
+            domEl.style.left = `${(vec3.x * 0.5 + 0.5) * rect.width}px`;
+            domEl.style.top = `${(-(vec3.y * 0.5) + 0.5) * rect.height}px`;
+        }
+
+        function updateParam(key, val) {
+            const num = parseFloat(val);
+            if (key === 'demand') {
+                simState.dailyDemand = num;
+                document.getElementById('val-demand').innerText = `${num.toLocaleString()} ใบ/วัน`;
+            } else if (key === 'lotSize') {
+                simState.lotSize = num;
+                document.getElementById('val-lot').innerText = `${num} ใบ`;
+            } else if (key === 'bufferCap') {
+                simState.bufferCapacity = num;
+                document.getElementById('val-buffer').innerText = `${num} ใบ`;
+            } else if (key === 'failureMult') {
+                simState.failureMultiplier = num;
+                document.getElementById('val-failure').innerText = num === 0 ? '0.0x (ไม่เสีย)' : (num === 1 ? '1.0x (ปกติ)' : `${num.toFixed(1)}x`);
+            }
+            updateUIControls();
+            updateKPIs();
+            if (isChartModalOpen) updateModalCharts();
+        }
+
+        function setShifts(n) {
+            simState.shiftsPerDay = n;
+            [1, 2, 3].forEach(i => {
+                const btn = document.getElementById(`shift-btn-${i}`);
+                btn.className = (i === n)
+                    ? 'shift-btn px-2 py-0.5 rounded bg-orange-600 text-white font-bold text-[10.5px] cursor-pointer'
+                    : 'shift-btn px-2 py-0.5 rounded sh-btn-sec font-semibold text-[10.5px] cursor-pointer';
+            });
+            updateUIControls();
+            updateKPIs();
+            if (isChartModalOpen) updateModalCharts();
+        }
+
+        function startSim() {
+            simState.running = true;
+            const b = document.getElementById('sim-status-badge');
+            b.innerText = 'กำลังเดินเครื่อง';
+            b.className = 'inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/25 text-emerald-100';
+            addLog('เริ่มเดินเครื่องสายการผลิตหมวกนิรภัย', 'text-emerald-400');
+        }
+
+        function pauseSim() {
+            simState.running = false;
+            const b = document.getElementById('sim-status-badge');
+            b.innerText = 'หยุดชั่วคราว';
+            b.className = 'inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-400/25 text-orange-100';
+        }
+
+        function resetSim() {
+            pauseSim();
+            initSimulationData();
+            document.getElementById('event-log').innerHTML = '';
+            addLog('รีเซ็ตระบบกลับสู่ค่าเริ่มต้น', 'text-orange-200');
+        }
+
+        function setSpeed(spd) {
+            simState.speed = spd;
+            [1, 2, 5, 10].forEach(s => {
+                const btn = document.getElementById(`spd-${s}`);
+                btn.className = (s === spd)
+                    ? 'spd-btn px-1.5 py-0.5 rounded text-[10.5px] font-bold bg-orange-500 text-white cursor-pointer'
+                    : 'spd-btn px-1.5 py-0.5 rounded text-[10.5px] font-semibold text-sky-100 hover:bg-white/15 cursor-pointer';
+            });
+        }
+
+        function triggerRandomBreakdown() {
+            const st = stationsRuntime[Math.floor(Math.random() * stationsRuntime.length)];
+            const m = st.machines[Math.floor(Math.random() * st.machines.length)];
+            m.state = 'DOWN';
+            m.downTimerSec = 300;
+            m.healthIndex = Math.max(5, m.healthIndex - 20);
+            simState.breakdownCount++;
+            addLog(`🚨 สุ่มเหตุการณ์: ${st.code} #${m.id + 1} เสีย 5 นาที!`, 'text-rose-400');
+            showToast(`⚡ เครื่อง ${st.code} #${m.id + 1} ขัดข้องกะทันหัน!`);
+        }
+
+        function triggerMaterialShortage() {
+            simState.materialShortageTimer = 600;
+            addLog('📦 เม็ดพลาสติก HDPE ขาดช่วง 10 นาที!', 'text-orange-300');
+            showToast('📦 วัตถุดิบขาดช่วง 10 นาที!');
+        }
+
+        function performPreventiveMaintenance() {
+            stationsRuntime.forEach(st => st.machines.forEach(m => { m.healthIndex = 100.0; }));
+            simState.pmCount++;
+            updateKPIs();
+            addLog('🛠️ ทำ PM ฟื้นฟูสุขภาพเครื่องทุกสถานีเป็น 100%', 'text-sky-300');
+            showToast('🛠️ ทำ PM สำเร็จ! สุขภาพเครื่องกลับมา 100%');
+        }
+
+        function repairAllMachines() {
+            stationsRuntime.forEach(st => st.machines.forEach(m => {
+                if (m.state === 'DOWN') {
+                    m.state = 'IDLE';
+                    m.downTimerSec = 0;
+                    m.healthIndex = Math.min(100, m.healthIndex + 35);
+                }
+            }));
+            simState.materialShortageTimer = 0;
+            updateKPIs();
+            addLog('🔧 ซ่อมบำรุงเครื่องจักรทั้งหมดเรียบร้อย (CM)', 'text-emerald-400');
+            showToast('🔧 ซ่อมเครื่องที่เสียทั้งหมดเรียบร้อย');
+        }
+
+        function setCameraView(mode) {
+            ['overview', 'top', 'wingL', 'center', 'wingR', 'tower'].forEach(k => {
+                const btn = document.getElementById(`cam-${k}`);
+                if (!btn) return;
+                btn.className = (k === mode)
+                    ? 'cam-btn px-2 py-0.5 rounded-lg bg-orange-600 text-white font-bold cursor-pointer'
+                    : 'cam-btn px-2 py-0.5 rounded-lg sh-btn-sec font-semibold cursor-pointer';
+            });
+
+            if (mode === 'overview') {
+                camera.position.set(0, 22, 31);
+                controls.target.set(0, 0.8, -0.5);
+            } else if (mode === 'top') {
+                camera.position.set(0, 44, 0.1);
+                controls.target.set(0, 0, 0);
+            } else if (mode === 'wingL') {
+                camera.position.set(-14, 11.5, 13.5);
+                controls.target.set(-12.4, 1.0, -0.5);
+            } else if (mode === 'center') {
+                camera.position.set(0, 11.0, 12.5);
+                controls.target.set(0, 1.0, -1.5);
+            } else if (mode === 'wingR') {
+                camera.position.set(14, 11.5, 13.5);
+                controls.target.set(12.4, 1.0, -0.5);
+            } else if (mode === 'tower') {
+                camera.position.set(0, 7.5, 4.5);
+                controls.target.set(0, 2.2, -8.3);
+            }
+            controls.update();
+        }
+
+        function showToast(msg) {
+            const box = document.getElementById('toast-box');
+            document.getElementById('toast-msg').innerText = msg;
+            box.style.opacity = '1';
+            setTimeout(() => { box.style.opacity = '0'; }, 2800);
+        }
+
+        function addLog(msg, colorClass = 'text-slate-200') {
+            const logBox = document.getElementById('event-log');
+            const totalMin = Math.floor(simState.simTimeSec / 60);
+            const entry = document.createElement('div');
+            entry.className = colorClass;
+            entry.innerText = `[${String(Math.floor(totalMin / 60)).padStart(2, '0')}:${String(totalMin % 60).padStart(2, '0')}] ${msg}`;
+            logBox.prepend(entry);
+        }
+
+        function openSummaryModal() {
+            const modal = document.getElementById('summary-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+
+            const m = computeCurrentMetrics();
+            const achieved = simState.goodOutput >= simState.dailyDemand;
+            const bnName = `${m.bottleneckStation.code}: ${m.bottleneckStation.shortName}`;
+
+            const banner = document.getElementById('summary-result-banner');
+            if (achieved) {
+                banner.className = 'p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-800 dark:text-emerald-200';
+                banner.innerHTML = `<div class="font-bold text-sm">✅ สำเร็จ! สายการผลิตหมวกนิรภัยได้ตามเป้าหมาย (${simState.goodOutput.toLocaleString()} / ${simState.dailyDemand.toLocaleString()} ใบ)</div><p class="text-xs mt-1">การจัดสมดุลสายการผลิต (LBE ${m.lbePct.toFixed(1)}%) และแผนการผลิตตอบสนองความต้องการลูกค้าได้เรียบร้อย</p>`;
+            } else {
+                const gap = simState.dailyDemand - simState.goodOutput;
+                banner.className = 'p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-800 dark:text-rose-200';
+                banner.innerHTML = `<div class="font-bold text-sm">⚠️ ผลผลิตยังไม่ถึงเป้าหมาย (ขาดอีก ${gap.toLocaleString()} ใบ จากเป้า ${simState.dailyDemand.toLocaleString()} ใบ)</div><p class="text-xs mt-1">พบคอขวดที่ <strong>${bnName}</strong> ลองเพิ่มเครื่องจักรในสถานีคอขวด ขยายขนาด Lot หรือทำ PM แล้วรันใหม่อีกครั้ง</p>`;
+            }
+
+            document.getElementById('sum-good').innerText = `${simState.goodOutput.toLocaleString()} ใบ`;
+            document.getElementById('sum-oee').innerText = `${m.oee.toFixed(1)}%`;
+            document.getElementById('sum-scrap').innerText = `${simState.totalScrap.toLocaleString()} ใบ`;
+            document.getElementById('sum-bn').innerText = bnName;
+            document.getElementById('sum-cap').innerText = `${m.totalCapacityPerDay.toLocaleString()} ใบ/วัน`;
+            document.getElementById('sum-bdelay').innerText = `BD: ${m.balanceDelayPct.toFixed(1)}% | OTD: ${m.onTimeDeliveryPct.toFixed(1)}%`;
+            document.getElementById('sum-fpy').innerText = `${m.fpyPct.toFixed(1)}% (เสีย ${m.defectRatePct.toFixed(1)}%)`;
+            document.getElementById('sum-cost').innerText = `${m.unitCost.toFixed(1)} บ./ใบ | ${m.totalEnergyKWh.toFixed(1)} kWh`;
+
+            const mSum = stationsRuntime.map(s => `${s.code}(${s.machines.length}เครื่อง)`).join(', ');
+            const report = [
+                `=== รายงานสรุปผลการจำลอง 3D Digital Twin: สายการผลิตหมวกนิรภัย (Safety Helmet) ===`,
+                `ผังสายการผลิต: W-Shape Zig-Zag Chevron 44m×24m (6 สถานี)`,
+                `เวลาจำลอง: ${document.getElementById('sim-clock').innerText}`,
+                `การจัดสรรเครื่องจักร (6 สถานี): ${mSum}`,
+                `เป้าหมายต่อวัน: ${simState.dailyDemand} ใบ | กำลังผลิตสูงสุด: ${m.totalCapacityPerDay} ใบ/วัน | ขนาด Lot: ${simState.lotSize} ใบ | Buffer: ${simState.bufferCapacity} ใบ`,
+                `ผลผลิตรวม: ${m.totalProduced} ใบ (หมวกดี ${simState.goodOutput} | ของเสีย ${simState.totalScrap} | FPY ${m.fpyPct.toFixed(1)}% | Defect ${m.defectRatePct.toFixed(1)}%)`,
+                `Throughput: ${document.getElementById('kpi-throughput').innerText} ใบ/ชม. | OTD: ${m.onTimeDeliveryPct.toFixed(1)}% | OEE: ${m.oee.toFixed(1)}% (A:${(m.availability * 100).toFixed(0)}% P:${(m.performance * 100).toFixed(0)}% Q:${(m.quality * 100).toFixed(0)}%)`,
+                `คอขวด & สมดุล: ${bnName} (Eff.CT ${m.maxEffectiveCT.toFixed(1)}s vs Takt ${m.taktTimeSec.toFixed(1)}s | LBE ${m.lbePct.toFixed(1)}% | Balance Delay ${m.balanceDelayPct.toFixed(1)}%)`,
+                `เวลาสูญเสียเฉลี่ยต่อเครื่อง (นาที): Downtime ${m.avgDowntimeMin.toFixed(1)} (เสีย ${m.avgBreakdownMin.toFixed(1)}, Setup ${m.avgSetupMin.toFixed(1)}) | Starved ${m.avgStarvedMin.toFixed(1)} | Blocked ${m.avgBlockedMin.toFixed(1)}`,
+                `ต้นทุนต่อใบ: ${m.unitCost.toFixed(1)} บาท/ใบ | พลังงาน: ${m.totalEnergyKWh.toFixed(1)} kWh | คาร์บอน: ${m.carbonKg.toFixed(1)} kgCO2e | Breakdown: ${simState.breakdownCount} ครั้ง | PM: ${simState.pmCount} ครั้ง`
+            ].join('\n');
+            document.getElementById('report-text').value = report;
+        }
+
+        function copyReportToClipboard() {
+            const textarea = document.getElementById('report-text');
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(textarea.value).then(() => {
+                    showToast('📋 คัดลอกรายงานสรุปผลเรียบร้อย!');
+                }).catch(() => {
+                    textarea.select();
+                    document.execCommand('copy');
+                    showToast('📋 คัดลอกรายงานสรุปผลเรียบร้อย!');
+                });
+            } else {
+                textarea.select();
+                document.execCommand('copy');
+                showToast('📋 คัดลอกรายงานสรุปผลเรียบร้อย!');
+            }
+        }
+
+        function closeSummaryModal() {
+            document.getElementById('summary-modal').classList.add('hidden');
+            document.getElementById('summary-modal').classList.remove('flex');
+        }
+
+        function onWindowResize() {
+            const c = document.getElementById('canvas-container');
+            if (!c || !camera || !renderer || c.clientWidth === 0 || c.clientHeight === 0) return;
+            camera.aspect = c.clientWidth / c.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(c.clientWidth, c.clientHeight);
+        }
+
+        /**
+         * ============================================================================
+         * ส่วนที่ 7: Main Animation Loop
+         * ============================================================================
+         */
+        let lastFrameTime = performance.now();
+        let kpiAcc = 0;
+        let chartAcc = 0;
+
+        function animate(now) {
+            requestAnimationFrame(animate);
+            const realDt = Math.min((now - lastFrameTime) / 1000, 0.1);
+            lastFrameTime = now;
+
+            if (simState.running) {
+                const simDt = realDt * 15 * simState.speed;
+                stepSimulation(simDt);
+            }
+
+            update3DVisuals(realDt, now);
+            controls.update();
+            renderer.render(scene, camera);
+
+            kpiAcc += realDt;
+            if (kpiAcc >= 0.25) {
+                kpiAcc = 0;
+                updateKPIs();
+            }
+
+            if (isChartModalOpen) {
+                chartAcc += realDt;
+                if (chartAcc >= 0.5) {
+                    chartAcc = 0;
+                    updateModalCharts();
+                }
+            }
+        }
+
+        window.onload = function () {
+            initThreeJS();
+            initSimulationData();
+            requestAnimationFrame(animate);
+        };
+    </script>
+</body>
+</html>
